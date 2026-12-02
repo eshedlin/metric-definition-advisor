@@ -193,7 +193,7 @@ def test_different_unit_rows_not_shown_as_percent_in_full_table():
     md = to_markdown(r, forks, "T")
     assert "20.39 dollars" in md and "2039" not in md
     rep = decision_report(r, forks, "T", 0.01)
-    assert ("- **u** decided: share (reference). Alternatives that measure a different quantity, not compared: "
+    assert ("- **u** not decided (no recommendation recorded); reference used: share. Alternatives that measure a different quantity, not compared: "
             "dollars: 20.39 dollars (other decisions at the reference)") in rep
 
 

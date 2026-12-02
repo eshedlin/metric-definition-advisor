@@ -662,7 +662,7 @@ _TXT = {
         "no_m": "No materiality threshold set: decisions are listed by size but not classified",
         "m_basis": "basis", "m_nobasis": "basis not stated",
         "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
-        "decided": "decided", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
+        "decided": "decided", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
         "alt_diff": "Alternatives that measure a different quantity, not compared", "others_ref": "other decisions at the reference",
         "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
         "boot": "percentile bootstrap, {b} resamples, paired across scenarios", "clusters": "{k} clusters",
@@ -712,7 +712,7 @@ _TXT = {
         "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
         "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
-        "decided": "הוחלט", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
+        "decided": "הוחלט", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
         "alt_diff": "חלופות שמודדות מדד אחר, לא מושוות", "others_ref": "שאר ההחלטות לפי הייחוס",
         "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
         "boot": "bootstrap אחוזוני, {b} דגימות, מזווגות בין התרחישים", "clusters": "{k} אשכולות",
@@ -1108,13 +1108,15 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         elif recs:
             chosen = f"{T['by_purpose']}"
         else:
-            chosen = f"{_olabel(forks, f, base_cfg.get(f))} ({T['ref_mark']})"
+            chosen = None
         alts = []
         for _, r in nc[nc.fork == f].iterrows():
             u = r.get("unit") if "unit" in r else None
             v = _other_unit(r.estimate, u) if isinstance(u, str) else _num(r.estimate, scale, pct)
             alts.append(f"{r.alternative}: {v}")
-        L.append(f"- **{_question(forks, f)}** {T['decided']}: {chosen}. {T['alt_diff']}: " + "; ".join(alts)
+        head = (f"{T['decided']}: {chosen}" if chosen else
+                f"{T['not_decided']}: {_olabel(forks, f, base_cfg.get(f))}")
+        L.append(f"- **{_question(forks, f)}** {head}. {T['alt_diff']}: " + "; ".join(alts)
                  + f" ({T['others_ref']})")
     if purposes:
         if len(rec_vals) > 1 and _num(min(rec_vals), scale, pct) != _num(max(rec_vals), scale, pct):
