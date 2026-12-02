@@ -94,6 +94,76 @@ FORKS = {
                         "he": {"admission": "אשפוזים", "patient": "מטופלים שחזרו לפחות פעם אחת"}}},
 }
 
+PURPOSES = {"quality": {"en": "comparing hospital quality", "he": "השוואת איכות בין בתי חולים"},
+            "burden": {"en": "describing system burden", "he": "תיאור עומס על המערכת"}}
+
+HORWITZ = ("Hospital-wide measures count unplanned readmissions within 30 days of discharge, identifying planned "
+           "readmissions with a dedicated algorithm (Horwitz et al., 2014, 2015).")
+
+RATIONALE = {
+    "unit": dict(rationale={
+        "admission": {"measures": "share of discharges followed by a readmission",
+                      "use_when": "the question is about hospitals or the system",
+                      "cost": "frequent admitters weigh more; rows are clustered by patient"},
+        "patient": {"measures": "share of patients readmitted at least once in the period",
+                    "use_when": "describing how many people are affected",
+                    "cost": "grows with the length of the period; a different quantity"}},
+        recommend={"quality": {"option": "admission", "why": "A hospital is accountable for each discharge."},
+                   "burden": {"option": "admission", "why": "Each discharge that returns is workload."}},
+        convention=HORWITZ),
+    "chain_transfers": dict(rationale={
+        True: {"measures": "one episode of care across hospitals", "use_when": "always, when transfers are flagged",
+               "cost": "needs a reliable transfer flag"},
+        False: {"measures": "counts a transfer as a day-0 readmission", "use_when": "never for readmission",
+                "cost": "inflates the rate with care that was planned as continuous"}},
+        recommend={"quality": {"option": True, "why": "A transfer is not a return after discharge."},
+                   "burden": {"option": True, "why": "Same: it is one episode."}}),
+    "anchor": dict(rationale={
+        "discharge": {"measures": "risk after the patient leaves", "use_when": "always for readmission",
+                      "cost": "none"},
+        "admission": {"measures": "returns within N days of admission", "use_when": "rarely",
+                      "cost": "long stays use up the window, so sicker patients look better"}},
+        recommend={"quality": {"option": "discharge", "why": "Readmission is defined after discharge."},
+                   "burden": {"option": "discharge", "why": "Same."}}, convention=HORWITZ),
+    "readmit_type": dict(rationale={
+        "all": {"measures": "every return, including scheduled care", "use_when": "measuring workload",
+                "cost": "chemotherapy, staged surgery and deliveries count as failures"},
+        "unplanned": {"measures": "returns that were not scheduled", "use_when": "judging quality of care",
+                      "cost": "needs procedure and diagnosis codes and a planned-readmission algorithm"}},
+        recommend={"quality": {"option": "unplanned", "why": "Planned care is not a failure of the index stay."},
+                   "burden": {"option": "all", "why": "Planned readmissions still use beds."}}, convention=HORWITZ),
+    "readmit_can_be_index": dict(rationale={
+        True: {"measures": "every discharge opens a window", "use_when": "every discharge carries risk",
+               "cost": "chains of readmissions in one patient enter repeatedly"},
+        False: {"measures": "a readmission closes the chain", "use_when": "counting each episode of illness once",
+                "cost": "second and third returns are lost"}},
+        recommend={"quality": {"option": True, "why": "A readmission that ends in discharge is a new discharge."},
+                   "burden": {"option": True, "why": "Every discharge can return."}}),
+    "exclude_inhosp_death": dict(recommend={"quality": {"option": True, "why": "Only live discharges are at risk."},
+                                            "burden": {"option": True, "why": "Only live discharges are at risk."}}),
+    "exclude_ama": dict(recommend={"quality": {"option": True, "why": "The hospital could not complete the planned care."},
+                                   "burden": {"option": False, "why": "These patients still return and use beds."}}),
+    "post_discharge_death": dict(recommend={"quality": {"option": "keep", "why": "Keeps the real-world probability; report 30-day mortality alongside (framework §3.6)."},
+                                            "burden": {"option": "keep", "why": "Same."}}),
+    "censor_end": dict(recommend={"quality": {"option": True, "why": "Discharges without full follow-up would count as no return."},
+                                  "burden": {"option": True, "why": "Same."}}),
+    "boundary": dict(recommend={"quality": {"option": "le", "why": "Matches 'within 30 days'."},
+                                "burden": {"option": "le", "why": "Same."}}),
+}
+for _k, _v in RATIONALE.items():
+    FORKS[_k].update(_v)
+
+REFERENCES = [
+    "Horwitz, L. I., Grady, J. N., Cohen, D. B., Lin, Z., Volpe, M., Ngo, C. K., Masica, A. L., Long, T., Wang, J., "
+    "Keenan, M., Montague, J., Suter, L. G., Ross, J. S., Drye, E. E., Krumholz, H. M., & Bernheim, S. M. (2015). "
+    "Development and validation of an algorithm to identify planned readmissions from claims data. "
+    "*Journal of Hospital Medicine, 10*(10), 670-677. https://doi.org/10.1002/jhm.2416",
+    "Horwitz, L. I., Partovian, C., Lin, Z., Grady, J. N., Herrin, J., Conover, M., Montague, J., Dillaway, C., "
+    "Bartczak, K., Suter, L. G., Ross, J. S., Bernheim, S. M., Krumholz, H. M., & Drye, E. E. (2014). Development "
+    "and use of an administrative claims measure for profiling hospital-wide performance on 30-day unplanned "
+    "readmission. *Annals of Internal Medicine, 161*(10 Suppl), S66-S75. https://doi.org/10.7326/M13-3000",
+]
+
 EXCL = ["is_readmission", "inhosp_death", "ama", "censored", "post_discharge_death"]
 TRUE_STR = {"1", "true", "yes", "y", "t"}
 
@@ -390,7 +460,8 @@ def main(argv=None):
         nc = [_question_text(FORKS[k], args.lang) + f" ({v})" for k, v in unavailable.items()]
         print(report_bundle(df, c, forks, res, args.report, title, materiality=mat, lang=args.lang,
                             not_checkable=nc or None, bootstrap=args.bootstrap,
-                            resample=cluster_resampler("pid"), seed=args.seed))
+                            resample=cluster_resampler("pid"), seed=args.seed,
+                            purposes=PURPOSES, references=REFERENCES))
     if args.out:
         res.to_csv(args.out + ".csv", index=False)
         with open(args.out + ".md", "w", encoding="utf-8") as f:

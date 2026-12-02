@@ -6,25 +6,30 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 ## What you get
 
-**1. The bottom line.** The number, how much it depends on the definition, and how many decisions really change it:
+**1. The bottom line.** The number under the definition recommended for your purpose, how much it depends on the definition, and how many decisions really change it.
 
-> 30-day readmission: **19.2%** (95% CI 18.4% to 20.2%, synthetic data). Across the decisions that matter it ranges from **15.9% to 24.3%**. **4** decisions change the result; 5 do not.
+**2. The reasoning behind every decision that matters.** The numbers show what each choice costs; they never decide which option is right. For each decision the report shows what every option actually measures, when it is the right choice, what you give up with it, and the recommendation for each purpose with its reasons and the established convention. The rationale is written before the results are computed, so it cannot be fitted to the numbers.
 
-**2. Every decision, sorted by how much it matters.** Each alternative's change in the number with its 95% CI. The shaded band is the materiality threshold, the smallest change that would matter for your decision:
+| Option | What it measures | Right when | What you give up |
+|---|---|---|---|
+| every admission | share of discharges followed by a readmission | the question is about hospitals or the system | frequent admitters weigh more |
+| each patient's first admission | risk of a patient after an admission | the question is about patients | drops repeat admissions; lower rate by design |
+
+**3. Every decision, sorted by how much it matters.** Each alternative's change in the number with its 95% CI. The shaded band is the materiality threshold, the smallest change that would matter for your decision:
 
 ![Forest plot of definitional decisions](docs/img/forest.png)
 
-- **Changes the result**: the CI lies entirely outside the band. Choose carefully; the report gives a recommendation and the reasoning for each.
+- **Changes the result**: the CI lies entirely outside the band. Choose carefully, using the reasoning above.
 - **Does not change it**: the CI lies entirely inside the band. Settle by convention.
 - **Unresolved**: the CI crosses the band edge. The data cannot tell; the report says what would resolve it.
 
-**3. The decision tree.** How the important decisions combine, and which path leads to which number. The baseline path is highlighted. Decisions interact: here the lowest result (14.6%) comes from three choices that each look modest on their own.
+**4. The decision tree.** How the important decisions combine, and which path leads to which number. The path recommended for each purpose is highlighted in its own colour; the reference definition is only the comparison point. Paths appear in decision order, never sorted by value, so a higher number never looks like a better one.
 
 ![Decision tree](docs/img/tree.png)
 
-**4. What cannot be checked.** Decisions your data do not allow testing (no dates, precomputed flags, no linkage), so the reader knows what the number may hide.
+**5. What cannot be checked.** Decisions your data do not allow testing (no dates, precomputed flags, no linkage), so the reader knows what the number may hide.
 
-**5. The recommended definition**, precise enough to implement, a methods paragraph, and an appendix with every number, CI, the bootstrap details and references.
+**6. The recommended definition**, precise enough to implement, a methods paragraph, and an appendix with every number, CI, the bootstrap details and references.
 
 Reports are written in the user's language (English and Hebrew built in), with every decision phrased as a plain-language question.
 

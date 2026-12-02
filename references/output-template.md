@@ -6,7 +6,7 @@ Every section answers one question the reader has, in this order:
 | # | Section | The reader's question |
 |---|---|---|
 | 1 | Bottom line | What is the number, how much does it depend on the definition, and how many decisions really matter? |
-| 2 | Decisions that change the result | Which choices must I make carefully, what do you recommend, and why? |
+| 2 | Decisions that change the result | Which choices must I make carefully, what does each option actually measure, what do you recommend for my purpose, and why? |
 | 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? |
 | 4 | Decisions that do not change the result | What can I settle by convention without debate? |
 | 5 | What cannot be checked | Which choices were made for me by the data, and what could they hide? |
@@ -37,11 +37,13 @@ The metric is meant to estimate ___ among ___ during ___, in order to ___.
 Assumptions made without the user's confirmation, and how the recommendation would change
 under the main alternative purpose if the user could not be asked.
 
-## 2. Decisions that change the result              (one block per decision, largest first)
-Question in plain words.
-- Options and their results (number, change vs baseline, 95% CI of the change).
-- Recommendation and why: logic (fits the purpose), mathematics (what it does to
+## 2. Decisions that change the result              (one rationale card per decision, largest first)
+Question in plain words. A table with one row per option:
+  option | what it measures | right when | what you give up | result | change vs reference (95% CI)
+- Recommendation per purpose and why: logic (fits the purpose), mathematics (what it does to
   numerator/denominator, which bias it avoids or accepts), convention/evidence (APA citation).
+- The rationale was written before the results were computed; the result column shows the
+  cost of each choice, not which one is right.
 - Basis: data shown here / external evidence / assumption. Certainty: high / moderate / low.
 - What would change if the other option were chosen (decision, ranking, trend).
 Then, separately: unresolved decisions (CI overlaps ±m) and what would resolve them.
@@ -49,8 +51,9 @@ Sensitivity shows that a number moves, not which option is closer to the truth: 
 option is closer to the truth only when validation evidence or design logic supports it.
 
 ## 3. Decision paths
-The tree (tree.png and the indented list): the important decisions combined, every path's
-result, the baseline path marked. Point out where one decision makes another irrelevant
+The tree (tree.png and the indented list): the important decisions combined in decision order,
+every path's result, the recommended path for each purpose highlighted in its own colour,
+the reference outlined as reference only. Point out where one decision makes another irrelevant
 or where two decisions together move the number more than either alone.
 
 ## 4. Decisions that do not change the result      (one line each, largest first)

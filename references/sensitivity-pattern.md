@@ -25,6 +25,21 @@ Give every fork a plain-language question and option labels; the decision report
                              "he": {2: "שנתיים", 0: "בלי", 1: "שנה", 5: "5 שנים"}}},
 ```
 
+Before running anything, also record the rationale on the forks that could matter (the report shows it as a card; forks without it are flagged as not yet justified):
+```python
+"unit": {"options": ["admission", "first_admission"],
+         "rationale": {"admission": {"measures": "share of discharges followed by a readmission",
+                                     "use_when": "the question is about hospitals or the system",
+                                     "cost": "frequent admitters weigh more"},
+                       "first_admission": {"measures": "risk of a patient after an admission",
+                                           "use_when": "the question is about patients",
+                                           "cost": "drops repeat admissions; lower rate by design"}},
+         "recommend": {"quality": {"option": "admission", "why": "A hospital is accountable for each discharge."},
+                       "risk": {"option": "first_admission", "why": "Independent observations, patient-level risk."}},
+         "convention": "Hospital-wide measures count per index admission (Horwitz et al., 2014)."},
+```
+Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`.
+
 ## 3. Write `compute(data, cfg)`
 Return the metric under one definition:
 ```python

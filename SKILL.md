@@ -75,6 +75,13 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 
 Write each fork as a **plain-language question** with plain-language options, in the user's language (e.g. "Count every admission, or only each patient's first?"), and store them on the fork as `question` and `labels`. The reader sees these, never the code identifiers.
 
+**Record the rationale before computing anything** (it must not be fitted to the numbers afterwards). For every fork that could plausibly matter, store on the fork:
+- `rationale`: for each option, what it **measures**, when it is the **right** choice, and what you **give up** with it;
+- `recommend`: for each purpose the metric may serve, the recommended option and **why**;
+- `convention`: what established measures do, with a verified citation (pass the full APA entries as `references`).
+
+The numbers then show how much each choice costs; they never decide which option is right. A higher or lower value is not a reason to choose an option. If the purpose is unknown, give a recommendation for each plausible purpose (e.g. comparing quality vs describing burden; patient risk vs system workload).
+
 ### Step 4. Quantify
 **Data mode**
 - First profile the fields each fork depends on (missingness, invalid or reversed dates, duplicate keys, overlapping records, data start/end, coverage). A fork whose driver field is largely missing is reported as not evaluable, not silently dropped.
@@ -84,7 +91,8 @@ Write each fork as a **plain-language question** with plain-language options, in
   from fork_engine import (run_forks, report_bundle, cluster_resampler, row_resampler,
                            NotEvaluable, km_at, aj_cif_at)
   ```
-- `run_forks(...)` computes every alternative; `report_bundle(...)` then writes the decision report (`report.md`), the forest plot (`forest.png`), the decision tree (`tree.png`) and the full table (`full_table.md`) in the user's language (`lang="en"` or `"he"`).
+- `run_forks(...)` computes every alternative; `report_bundle(..., purposes=..., references=...)` then writes the decision report (`report.md`, with a rationale card per decision that matters and the recommended definition for each purpose), the forest plot (`forest.png`), the decision tree (`tree.png`, recommended path per purpose highlighted, reference marked as reference only) and the full table (`full_table.md`) in the user's language (`lang="en"` or `"he"`).
+- The **reference** definition (first option of each fork) is only the comparison point for the changes. Name it as such; never present it, or the highest or lowest result, as the answer.
 - Write one `compute(data, cfg)` and a `FORKS` dict; map the user's column names inside `compute` and never modify their file. Pre-specify the baseline (the definition you would recommend before seeing results).
 - Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B and the number of clusters. With fewer than 50 clusters (e.g. sites) classes are anti-conservative; treat them cautiously.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
@@ -112,9 +120,9 @@ Then state the **limits of inference** and, where a paired CI exists, classify e
 ## Output format
 
 Full analysis: follow `references/output-template.md`, in this order:
-1. **Bottom line** (3 lines): the number with its CI, its range across the decisions that matter, how many decisions change it. Then the forest plot.
-2. **Decisions that change the result**, largest first, each with a recommendation and why; then unresolved ones and what would resolve them.
-3. **Decision paths**: the tree of the important decisions, baseline path marked, with a sentence on where decisions interact.
+1. **Bottom line**: the number under the recommended definition for each purpose (with its CI), the reference, the range across the decisions that matter, how many decisions change it. Then the forest plot.
+2. **Decisions that change the result**, largest first, each as a rationale card: every option with what it measures, when it is right, what it costs and its result; the recommendation per purpose and why; the convention. Then unresolved ones and what would resolve them.
+3. **Decision paths**: the tree of the important decisions in decision order (never sorted by value), the recommended path for each purpose highlighted, with a sentence on where decisions interact.
 4. **Decisions that do not change the result**: one line each, settle by convention.
 5. **What cannot be checked** in these data.
 6. **Recommended definition** and a methods paragraph.
