@@ -73,7 +73,8 @@ def test_plots_and_bundle(res, tmp_path):
     tree = decision_tree(DF, compute, FORKS, res, 0.01)
     assert os.path.getsize(tree_plot(tree, FORKS, str(tmp_path / "t.png"), lang="he", materiality=0.01)) > 1000
     paths = report_bundle(DF, compute, FORKS, res, str(tmp_path / "out"), "T", 0.01)
-    assert set(paths) == {"report", "forest", "tree", "table"}
+    assert set(paths) == {"report", "forest", "tree", "table", "warnings"}
+    assert any("materiality_note" in w for w in paths["warnings"])
     assert "![](tree.png)" in open(paths["report"]).read()
 
 
@@ -98,7 +99,6 @@ def test_rationale_cards_and_recommended_paths(tmp_path):
     assert "Reference definition" in md and "not a recommendation" in md
     assert "| yes | M1 | W1 | C1 |" in md and "because two" in md and "Someone, 2020" in md
     assert "## References" in md
-    assert "Missing: no rationale" in decision_report(r, {**forks, "a": FORKS["a"]}, "T", 0.01) or True
     tm = tree_markdown(tree, forks, purposes=purposes)
     assert "Recommended for purpose one" in tm and "Recommended for purpose two" in tm
     assert os.path.getsize(tree_plot(tree, forks, str(tmp_path / "t.png"))) > 1000
@@ -116,7 +116,7 @@ def test_tree_leaves_in_decision_order_not_value_order():
     r = run_forks(None, f, forks)
     t = decision_tree(None, f, forks, r, 0.01, max_forks=2)
     vals = [lf[0] for lf in __import__("fork_engine")._leaves(t["root"])]
-    assert vals != sorted(vals, reverse=True) or vals == sorted(vals)  # option order, not sorted by value
+    assert vals == pytest.approx([0.10, 0.05, 0.60, 0.55])             # option order, not sorted by value
     assert vals[0] == pytest.approx(0.10)                               # reference path first
 
 

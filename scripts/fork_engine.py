@@ -640,15 +640,32 @@ def rank_markdown(res: pd.DataFrame, scale: float | None = None, unit: str = "")
 
 _TXT = {
     "en": {
-        "bottom": "Bottom line", "baseline": "Baseline definition", "range": "Range across the recommended definitions and the decisions that matter",
-        "n_matter": "Decisions that change the result", "n_unres": "Unresolved", "to": "to",
-        "material": "Decisions that change the result", "indeterminate": "Unresolved (the data cannot tell)",
+        "bottom": "Bottom line", "baseline": "Baseline definition",
+        "range": "Range across the recommended definitions",
+        "range_all": "Range across single alternatives (one decision changed at a time) that change the result or are unresolved, including options the rationale rules out",
+        "n_matter": "Decisions that change the result", "n_unres": "Unresolved (CI of the change crosses ±materiality)",
+        "n_point": "Possibly important, uncertainty not assessed", "to": "to",
+        "material": "Decisions that change the result",
+        "indeterminate": "Unresolved: the CI of the change crosses ±materiality (more data or a narrower question would settle it)",
+        "no_threshold": "Changes compared without a materiality threshold (set one to classify them)",
+        "no_m": "No materiality threshold set: decisions are listed by size but not classified",
+        "m_basis": "basis", "m_nobasis": "basis not stated",
+        "same_as_ref": "same as the reference definition",
+        "differs": "differs from the reference in",
+        "defaulted": "no recommendation recorded, reference used for",
+        "not_computable": "could not be computed",
+        "boot_failed": "bootstrap replicates failed",
+        "path_rec": "path recommended for", "off_tree": "plus recommended changes outside the tree",
+        "rec_value": "recommended value",
+        "or": "or", "leaf": "", "pp": "pp", "why": "Why",
+        "uncert": "Uncertainty", "per_dec": "classes are made one decision at a time and are not adjusted for the number of decisions compared",
+        "few_note": "too few clusters for reliable intervals: no CIs or classes shown",
         "negligible": "Decisions that do not change the result", "not_compared": "Different quantity (not compared)",
         "not_evaluable": "Could not be computed", "not_checkable": "Cannot be checked in these data",
         "point_only": "Possibly important: point change at least the materiality, uncertainty not assessed",
         "point_small": "Point change below the materiality, uncertainty not assessed",
         "question": "Question", "choice": "Alternative",
-        "result": "Result", "change": "Change", "ci": "95% CI", "m": "materiality",
+        "result": "Result", "change": "Change", "change_ref": "Change vs reference", "ci": "{lv} CI", "m": "materiality",
         "tree": "Decision paths", "irrelevant": "not relevant on this path", "base_mark": "baseline",
         "fixed": "Held at the reference in the tree",
         "small": "Smaller decisions added to show how decisions interact",
@@ -663,18 +680,35 @@ _TXT = {
         "status": "Status", "reason": "Reason / what it may hide", "dir": "Likely direction",
         "missing_dim": "No decision was considered for this dimension", "why_header": "Why each option, and what to choose",
         "ref_mark": "reference", "rec_def": "Recommended definitions",
-        "tree_note": "Decisions not shown in the tree are at the reference; the full recommended definitions are in the bottom line"
+        "tree_note": "Decisions not shown in the tree are at the reference on every path; each recommended definition, in full, is in the bottom line"
     },
     "he": {
-        "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס", "range": "טווח בין ההגדרות המומלצות וההחלטות שמשנות",
-        "n_matter": "החלטות שמשנות את התוצאה", "n_unres": "לא מוכרעות", "to": "עד",
-        "material": "החלטות שמשנות את התוצאה", "indeterminate": "לא מוכרע: הנתונים לא מכריעים",
+        "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס",
+        "range": "טווח בין ההגדרות המומלצות",
+        "range_all": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם) שמשנות או לא מוכרעות, כולל אפשרויות שהנימוק פוסל",
+        "n_matter": "החלטות שמשנות את התוצאה", "n_unres": "לא מוכרעות: רווח הסמך של השינוי חוצה את סף המהותיות",
+        "n_point": "אולי חשובות, אי הוודאות לא הוערכה", "to": "עד",
+        "material": "החלטות שמשנות את התוצאה",
+        "indeterminate": "לא מוכרע: רווח הסמך של השינוי חוצה את סף המהותיות, ויותר נתונים או שאלה צרה יותר יכריעו",
+        "no_threshold": "שינויים שהושוו בלי סף מהותיות, וצריך לקבוע סף כדי לסווג אותם",
+        "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
+        "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
+        "same_as_ref": "זהה להגדרת הייחוס",
+        "differs": "שונה מהייחוס ב",
+        "defaulted": "לא נרשמה המלצה, ולכן נלקח הייחוס עבור",
+        "not_computable": "לא ניתן לחישוב",
+        "boot_failed": "דגימות bootstrap שנכשלו",
+        "path_rec": "מסלול מומלץ עבור", "off_tree": "ועוד שינויים מומלצים מחוץ לעץ",
+        "rec_value": "ערך מומלץ",
+        "or": "או", "leaf": "תוצאה: ", "pp": "נק' אחוז", "why": "למה",
+        "uncert": "אי ודאות", "per_dec": "הסיווג נעשה לכל החלטה בנפרד, בלי תיקון למספר ההחלטות שהושוו",
+        "few_note": "מעט מדי אשכולות לרווחי סמך אמינים: לא מוצגים רווחי סמך וסיווגים",
         "negligible": "החלטות שלא משנות את התוצאה", "not_compared": "מדד אחר, לא מושווה",
         "not_evaluable": "לא ניתן לחישוב", "not_checkable": "לא ניתן לבדיקה בנתונים האלה",
         "point_only": "אולי חשוב: שינוי נקודתי בגודל סף המהותיות לפחות, אי הוודאות לא הוערכה",
         "point_small": "שינוי נקודתי מתחת לסף המהותיות, אי הוודאות לא הוערכה",
         "question": "שאלה", "choice": "חלופה",
-        "result": "תוצאה", "change": "שינוי", "ci": "רווח סמך 95%", "m": "סף מהותיות",
+        "result": "תוצאה", "change": "שינוי", "change_ref": "שינוי לעומת הייחוס", "ci": "רווח סמך {lv}", "m": "סף מהותיות",
         "tree": "מסלולי ההחלטה", "irrelevant": "לא רלוונטית במסלול הזה", "base_mark": "בסיס",
         "fixed": "קבועות על הייחוס בעץ",
         "small": "החלטות קטנות שנוספו לעץ כדי להראות את התלות בין ההחלטות",
@@ -689,7 +723,7 @@ _TXT = {
         "status": "מצב", "reason": "סיבה / מה זה עלול להסתיר", "dir": "כיוון צפוי",
         "missing_dim": "לא נשקלה אף החלטה בממד הזה", "why_header": "למה כל אפשרות, ומה לבחור",
         "ref_mark": "ייחוס", "rec_def": "הגדרות מומלצות",
-        "tree_note": "החלטות שלא בעץ קבועות על הייחוס; ההגדרות המומלצות המלאות מופיעות בשורה התחתונה"
+        "tree_note": "החלטות שלא מופיעות בעץ קבועות על הייחוס בכל מסלול; כל הגדרה מומלצת מופיעה במלואה בשורה התחתונה"
     },
 }
 
@@ -733,7 +767,8 @@ def check_inventory(forks: dict, inventory: list | None = None, cross_cutting: b
         d = f.get("dimension")
         seen.update(d if isinstance(d, (list, tuple)) else [d])
     for it in inventory or []:
-        seen.add(it.get("dimension"))
+        d = it.get("dimension")
+        seen.update(d if isinstance(d, (list, tuple)) else [d])
     keys = list(DIMENSIONS) + (list(CROSS_CUTTING) if cross_cutting else [])
     return [k for k in keys if k not in seen]
 
@@ -742,7 +777,7 @@ def _dim_label(k):
     return _pick((DIMENSIONS.get(k) or CROSS_CUTTING.get(k) or {"en": str(k)}))
 
 
-_GROUP_ORDER = ["material", "indeterminate", "point_only", "negligible", "point_small", "not_compared",
+_GROUP_ORDER = ["material", "indeterminate", "point_only", "no_threshold", "negligible", "point_small", "not_compared",
                 "not_evaluable"]
 
 
@@ -762,10 +797,15 @@ def _question(forks, f):
 
 
 def _olabel(forks, f, opt):
-    lab = m = forks.get(f, {}).get("labels", {})
+    """Plain-language label of an option. Labels may be {opt: text}, {opt: {"en":..,"he":..}}
+    or {"en": {opt: text}, "he": {opt: text}}; a missing translation falls back to English."""
+    m = forks.get(f, {}).get("labels", {}) or {}
     if isinstance(m, dict) and any(k in m for k in _TXT) and all(isinstance(v, dict) for v in m.values()):
-        lab = m.get(_LANG[0]) or m.get("en") or {}
-    return str(lab.get(opt, opt))
+        cur, en = m.get(_LANG[0]) or {}, m.get("en") or {}
+        v = cur[opt] if opt in cur else en.get(opt, opt)
+    else:
+        v = m.get(opt, opt) if isinstance(m, dict) else opt
+    return str(_pick(v))
 
 
 def _rat(forks, f, opt, key):
@@ -792,9 +832,18 @@ def recommended_config(forks: dict, purpose: str, base: dict) -> dict:
 
 
 def estimate_config(data, compute: Callable, cfg: dict, kind: str = "proportion", bootstrap: int = 0,
-                    resample: Callable | None = None, seed: int = 0, level: float = 0.95):
-    """Estimate (and percentile bootstrap CI) of one configuration. Returns (est, lo, hi, unit)."""
-    out = compute(data, cfg)
+                    resample: Callable | None = None, seed: int = 0, level: float = 0.95,
+                    info: dict | None = None):
+    """Estimate (and percentile bootstrap CI) of one configuration. Returns (est, lo, hi, unit).
+    If the configuration cannot be computed, returns NaNs and sets info["note"]. With a
+    bootstrap, info["boot_valid"] is the number of usable replicates; if none are usable
+    the CI is NaN (never the analytic CI silently), and failed replicates are noted."""
+    info = {} if info is None else info
+    try:
+        out = compute(data, cfg)
+    except NotEvaluable as e:
+        info["note"] = f"not evaluable: {e}"
+        return math.nan, math.nan, math.nan, None
     est = _estimate(out, kind)
     lo, hi = _analytic_ci(out, kind, level)
     if bootstrap and resample is not None:
@@ -802,12 +851,19 @@ def estimate_config(data, compute: Callable, cfg: dict, kind: str = "proportion"
         vals = []
         for _ in range(bootstrap):
             try:
-                vals.append(_estimate(compute(resample(data, rng), cfg), kind))
+                v = _estimate(compute(resample(data, rng), cfg), kind)
             except NotEvaluable:
-                pass
+                continue
+            if not _isnan(v):
+                vals.append(v)
+        info["boot_valid"] = len(vals)
         a = (1 - level) / 2 * 100
         if vals:
-            lo, hi = np.nanpercentile(vals, a), np.nanpercentile(vals, 100 - a)
+            lo, hi = np.percentile(vals, a), np.percentile(vals, 100 - a)
+        else:
+            lo = hi = math.nan
+        if len(vals) < bootstrap:
+            info["note"] = f"{bootstrap - len(vals)} of {bootstrap} bootstrap replicates failed: CI conditional on success"
     return est, lo, hi, out.get("unit")
 
 
@@ -817,7 +873,7 @@ def _group(r, materiality, has_dci, few):
     if _isnan(r.delta_abs):
         return "not_compared"
     if materiality is None:
-        return "point_only"
+        return "no_threshold"
     cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci and not few)
     if cls == "":
         return "point_small"            # no CI and the point change is below the materiality
@@ -852,17 +908,50 @@ def _num(x, scale, pct):
     return f"{100 * x:.1f}%" if pct else f"{x * scale:.3g}"
 
 
-def _dnum(x, scale, pct):
+def _dnum(x, scale, pct, nd=None):
+    """Signed change; pp for proportions. nd fixes the decimals (to align a change and its CI)."""
     if _isnan(x):
         return ""
     if pct:
         v = 100 * x
-        return f"{v:+.2f} pp" if abs(v) < 0.1 else f"{v:+.1f} pp"
+        pp = _TXT.get(_LANG[0], _TXT["en"])["pp"]
+        nd = nd if nd is not None else (2 if abs(v) < 0.1 else 1)
+        if round(v, nd) == 0:
+            v = 0.0
+        return f"{v:+.{nd}f} {pp}"
     return f"{x * scale:+.3g}"
+
+
+def _dci(d, lo, hi, scale, pct, T):
+    """Change with its CI, all with the same number of decimals."""
+    vals = [abs(100 * v) for v in (d, lo, hi) if not _isnan(v)]
+    nd = 2 if vals and min(vals) < 0.1 and max(vals) < 1 else 1
+    out = _dnum(d, scale, pct, nd)
+    if not _isnan(lo):
+        out += f" ({_dnum(lo, scale, pct, nd)} {T['to']} {_dnum(hi, scale, pct, nd)})"
+    return out
+
+
+def _plain(x, pct=False):
+    return f"{100 * x:.1f}%" if pct and 0 <= x <= 1 else f"{x:,.4g}"
+
+
+def _other_unit(e, u, pct=False):
+    """A value in a different unit, shown with its unit: as a percentage when the metric is a
+    proportion and the value lies in [0, 1] (e.g. per patient instead of per admission),
+    otherwise as a plain number (e.g. dollars)."""
+    if _isnan(e):
+        return ""
+    return f"{100 * e:.1f}% ({u})" if pct and 0 <= e <= 1 else f"{e:,.4g} {u}"
 
 
 def _qa(q, a):
     return f"{q} {a}" if str(q).rstrip().endswith("?") else f"{q}: {a}"
+
+
+def _ne_reason(note):
+    n = str(note)
+    return n.split("not evaluable:", 1)[1].split(";")[0].strip() if "not evaluable:" in n else ""
 
 
 def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: float | None = None,
@@ -870,57 +959,111 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                     not_checkable: list[str] | None = None, tree: dict | None = None,
                     plot_path: str | None = None, purposes: dict | None = None,
                     recommended: dict | None = None, references: list[str] | None = None,
-                    inventory: list | None = None) -> str:
+                    inventory: list | None = None, materiality_note: str | dict | None = None,
+                    rec_info: dict | None = None) -> str:
     """Decision-first Markdown report.
 
     purposes: {key: label} of the purposes the metric may serve (e.g. {"burden": "Hospital
         burden", "risk": "Patient risk"}); recommended: {key: (est, lo, hi, unit)} for the
-        recommended configuration of each purpose (report_bundle computes it).
+        recommended configuration of each purpose (report_bundle computes it); rec_info:
+        {key: info dict from estimate_config}.
+    materiality_note: why the materiality has this size (the decision it protects).
     Each fork may carry, set BEFORE looking at results:
         "rationale": {option: {"measures": ..., "use_when": ..., "cost": ...}}
         "convention": text with a verified citation
         "recommend": {purpose: {"option": ..., "why": ...}}
-    Sections: bottom line (recommended definitions, reference, range, counts), one rationale
-    card per decision that changes the result or is unresolved, decisions that do not change
-    it, different quantities, what cannot be checked, decision tree.
+    Sections: bottom line (each recommended definition in full, the reference, the range
+    across the recommended definitions, counts), a rationale card per decision that changes
+    the result or is unresolved, decisions that do not change it (with the reason for the
+    recommended option), different quantities, what cannot be computed or checked, the
+    inventory, the decision tree, references.
     """
-    _LANG[0] = lang
+    _LANG[0] = _check_lang(lang)
     T = _TXT[lang]
     kind = res.attrs.get("kind", "proportion")
+    level = res.attrs.get("level", 0.95)
+    ci_lab = T["ci"].format(lv=f"{level:.0%}")
+    few = bool(res.attrs.get("few_clusters"))
     pct = kind == "proportion" or unit == "%"
     if unit == "%":
         scale = 100
     purposes = {k: _pick(v) for k, v in (purposes or {}).items()}
+    recommended = recommended or {}
+    rec_info = rec_info or {}
     base = res.iloc[0]
+    base_unit = base.get("unit") if "unit" in res else None
     base_cfg = res.attrs.get("baseline", {})
     rk = ranked_decisions(res, forks, materiality)
-    rel = rk[rk.group.isin(["material", "indeterminate"])]
-    ests = [base.estimate] + rel.estimate.tolist() + [v[0] for v in (recommended or {}).values()
-                                                       if not _isnan(v[0]) and (v[3] is None or v[3] == base.get("unit"))]
-    n_mat = rel.loc[rel.group == "material", "fork"].nunique()
-    n_ind = len(set(rel.loc[rel.group == "indeterminate", "fork"]) - set(rel.loc[rel.group == "material", "fork"]))
     sfx = "" if pct else (f" {unit}" if unit else "")
 
+    def same_unit(u):
+        return u is None or base_unit is None or _isnan(base_unit) or u == base_unit
+
     def ci_txt(lo, hi):
-        return "" if _isnan(lo) else f"; {T['ci']}: {_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)}"
+        if few or _isnan(lo):
+            return ""
+        return f"; {ci_lab}: {_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)}"
 
     L = [f"# {title}", "", f"## {T['bottom']}", ""]
+    rec_vals = []
     for k, lab in purposes.items():
-        if recommended and k in recommended:
-            e, lo, hi, _u = recommended[k]
-            L.append(f"- **{T['recommended']} {lab}**: {_num(e, scale, pct)}{sfx}{ci_txt(lo, hi)}")
+        if k not in recommended:
+            continue
+        e, lo, hi, u = recommended[k]
+        info = rec_info.get(k, {})
+        if _isnan(e):
+            val = f"{T['not_computable']} ({_ne_reason(info.get('note', '')) or info.get('note', '')})"
+        else:
+            if not same_unit(u):
+                ci = "" if few or _isnan(lo) else f"; {ci_lab}: {_plain(lo, pct)} {T['to']} {_plain(hi, pct)}"
+                val = f"{_other_unit(e, u, pct)}{ci} ({T['diff_q']})"
+            else:
+                val = f"{_num(e, scale, pct)}{sfx}{ci_txt(lo, hi)}"
+                rec_vals.append(e)
+            if info.get("note") and not _isnan(e):
+                val += f" ({info['note']})"
+        L.append(f"- **{T['recommended']} {lab}**: {val}")
+        cfg = recommended_config(forks, k, base_cfg)
+        diffs = [f"{_question(forks, f)} {_olabel(forks, f, cfg[f])}" if str(_question(forks, f)).rstrip().endswith("?")
+                 else f"{_question(forks, f)}: {_olabel(forks, f, cfg[f])}"
+                 for f in forks if cfg[f] != base_cfg.get(f)]
+        L.append(f"  - {T['differs']}: " + "; ".join(diffs) if diffs else f"  - {T['same_as_ref']}")
+        dflt = [_question(forks, f) for f in forks if _recommend(forks, f, k)[0] is None]
+        if dflt:
+            L.append(f"  - {T['defaulted']}: " + "; ".join(dflt))
     L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high)}")
-    if len(ests) > 1:
-        L.append(f"- **{T['range']}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
-    L.append(f"- **{T['n_matter']}**: {n_mat}; **{T['n_unres']}**: {n_ind}"
-             + (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}" if materiality is not None else ""))
+    if purposes:
+        if len(rec_vals) > 1 and _num(min(rec_vals), scale, pct) != _num(max(rec_vals), scale, pct):
+            L.append(f"- **{T['range']}**: {_num(min(rec_vals), scale, pct)} {T['to']} {_num(max(rec_vals), scale, pct)}{sfx}")
+    else:
+        rel = rk[rk.group.isin(["material", "indeterminate", "point_only", "no_threshold"])]
+        ests = [base.estimate] + rel.estimate.dropna().tolist()
+        if len(ests) > 1:
+            L.append(f"- **{T['range_all']}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
+    mat_f = set(rk.loc[rk.group == "material", "fork"])
+    ind_f = set(rk.loc[rk.group == "indeterminate", "fork"]) - mat_f
+    pt_f = set(rk.loc[rk.group == "point_only", "fork"]) - mat_f - ind_f
+    if materiality is None:
+        L.append(f"- **{T['no_m']}**")
+    else:
+        mn = _pick(materiality_note) if materiality_note else T["m_nobasis"]
+        cnt = f"- **{T['n_matter']}**: {len(mat_f)}; **{T['n_unres']}**: {len(ind_f)}"
+        if pt_f:
+            cnt += f"; **{T['n_point']}**: {len(pt_f)}"
+        cnt += f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}{sfx} ({T['m_basis']}: {mn})"
+        L.append(cnt)
+    method = res.attrs.get("ci_method", "")
+    if few:
+        L.append(f"- **{T['uncert']}**: {method}; {T['few_note']}")
+    elif method:
+        L.append(f"- **{T['uncert']}**: {method}" + (f"; {T['per_dec']}" if materiality is not None else ""))
     if plot_path:
         L += ["", f"![]({plot_path})"]
 
-    def card(f, rows):
+    def card(f, rows, head="###"):
         """Rationale card for one decision: every option, what it measures, when it is right,
         what it costs, its result; the recommendation per purpose; the convention."""
-        out = [f"### {_question(forks, f)}", ""]
+        out = [f"{head} {_question(forks, f)}", ""]
         has_rat = bool(forks.get(f, {}).get("rationale"))
         hdr = f"| {T['option']} | {T['result']} | {T['change']} |"
         if has_rat:
@@ -934,10 +1077,18 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 if r.empty:
                     continue
                 r = r.iloc[0]
-                est = _num(r.estimate, scale, pct)
-                d = _dnum(r.delta_abs, scale, pct) or T["diff_q"]
-                if not _isnan(r.get("delta_ci_low")):
-                    d += f" ({_dnum(r.delta_ci_low, scale, pct)} {T['to']} {_dnum(r.delta_ci_high, scale, pct)})"
+                if str(r.note).startswith("not evaluable"):
+                    est, d = "", f"{T['not_computable']}: {_ne_reason(r.note)}"
+                else:
+                    est = _num(r.estimate, scale, pct)
+                    if _isnan(r.delta_abs):
+                        u = r.get("unit") if "unit" in r else None
+                        if isinstance(u, str):
+                            est = _other_unit(r.estimate, u, pct)
+                        d = T["diff_q"]
+                    else:
+                        d = _dci(r.delta_abs, np.nan if few else r.get("delta_ci_low"),
+                                 np.nan if few else r.get("delta_ci_high"), scale, pct, T)
             lab = _olabel(forks, f, opt)
             if has_rat:
                 out.append(f"| {lab} | {_rat(forks, f, opt, 'measures')} | {_rat(forks, f, opt, 'use_when')} | "
@@ -952,40 +1103,74 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         conv = _pick(forks.get(f, {}).get("convention", ""))
         if conv:
             out.append(f"- **{T['convention']}**: {conv}")
+        note = _pick(forks.get(f, {}).get("status_note", ""))
+        if note:
+            out.append(f"- **{_pick(STATUS[forks[f].get('status', 'tested')])}**: {note}")
         if not has_rat and not recs:
             out.append(f"- {T['no_rationale']}")
         return out
 
+    def why_cell(f):
+        parts = []
+        for k in purposes:
+            o, why = _recommend(forks, f, k)
+            if why and why not in parts:
+                parts.append(why)
+        conv = _pick(forks.get(f, {}).get("convention", ""))
+        if conv:
+            parts.append(f"{T['convention']}: {conv}")
+        return " ".join(parts)
+
     carded = set()
+    later_cards = []
+    tree_done = [False]
+
+    def put_tree():
+        if tree and not tree_done[0]:
+            L.extend(["", f"## {T['tree']}", "", tree_markdown(tree, forks, lang=lang, scale=scale, unit=unit,
+                                                               kind=kind, purposes=purposes, recommended=recommended)])
+        tree_done[0] = True
+
     for g in _GROUP_ORDER:
         sub = rk[rk.group == g]
         if sub.empty:
             continue
+        if g not in ("material", "indeterminate", "point_only", "no_threshold"):
+            put_tree()                 # the tree follows the decisions that matter
         L += ["", f"## {T[g]}", ""]
-        if g in ("material", "indeterminate", "point_only"):
+        if g in ("material", "indeterminate", "point_only", "no_threshold"):
             for f in dict.fromkeys(sub.fork):
                 if f not in carded:
                     L += card(f, rk[rk.fork == f]) + [""]
                     carded.add(f)
         elif g in ("negligible", "point_small"):
-            rec_cols = [k for k in purposes]
+            rec_cols = list(purposes)
             hdr = f"| {T['question']} | {T['choice']} | {T['change']} |" + "".join(
-                f" {T['recommended']} {purposes[k]} |" for k in rec_cols)
+                f" {T['recommended']} {purposes[k]} |" for k in rec_cols) + f" {T['why']} |"
             L += [hdr, "|" + "---|" * (hdr.count("|") - 1)]
             for _, r in sub.iterrows():
                 recs = "".join(f" {_olabel(forks, r.fork, _recommend(forks, r.fork, k)[0]) if _recommend(forks, r.fork, k)[0] is not None else ''} |"
                                for k in rec_cols)
-                L.append(f"| {r.question} | {r.alternative} | {_dnum(r.delta_abs, scale, pct)} |{recs}")
+                d = _dci(r.delta_abs, np.nan if few else r.get("delta_ci_low"),
+                         np.nan if few else r.get("delta_ci_high"), scale, pct, T)
+                L.append(f"| {r.question} | {r.alternative} | {d} |{recs} {why_cell(r.fork)} |")
         else:
             L += [f"| {T['question']} | {T['choice']} | {T['result']} |", "|---|---|---|"]
             for _, r in sub.iterrows():
-                val = _num(r.estimate, scale, pct)
-                extra = f", {r.unit}" if val and "unit" in r and isinstance(r.unit, str) else ""
-                L.append(f"| {r.question} | {r.alternative} | {val}{extra} |")
+                if g == "not_evaluable":
+                    val = _ne_reason(r.note)
+                elif "unit" in r and isinstance(r.unit, str):
+                    val = _other_unit(r.estimate, r.unit, pct)
+                else:
+                    val = _num(r.estimate, scale, pct)
+                L.append(f"| {r.question} | {r.alternative} | {val} |")
             for f in dict.fromkeys(sub.fork):
                 if forks.get(f, {}).get("rationale") and f not in carded:
-                    L += [""] + card(f, rk[rk.fork == f])
+                    later_cards.append(f)
                     carded.add(f)
+    put_tree()
+    for f in later_cards:
+        L += [""] + card(f, rk[rk.fork == f], head="##")
     inv_ne = [it for it in (inventory or []) if it.get("status") == "not_evaluable"]
     if not_checkable or inv_ne:
         L += ["", f"## {T['not_checkable']}", ""] + [f"- {x}" for x in (not_checkable or [])]
@@ -999,24 +1184,28 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         for f, m in forks.items():
             dims = m.get("dimension")
             for d in (dims if isinstance(dims, (list, tuple)) else [dims]):
-                if d:
-                    rows.append((d, _question(forks, f), _pick(STATUS[m.get("status", "tested")]),
-                                 _pick(m.get("status_note", "")), ""))
+                rows.append((d or "", _question(forks, f), _pick(STATUS[m.get("status", "tested")]),
+                             _pick(m.get("status_note", "")), ""))
         for it in inventory:
-            rows.append((it.get("dimension"), _pick(it.get("question", "")), _pick(STATUS[it.get("status", "not_tested")]),
-                         _pick(it.get("reason", "")), _pick(it.get("direction", ""))))
+            dims = it.get("dimension")
+            for d in (dims if isinstance(dims, (list, tuple)) else [dims]):
+                rows.append((d or "", _pick(it.get("question", "")), _pick(STATUS[it.get("status", "not_tested")]),
+                             _pick(it.get("reason", "")), _pick(it.get("direction", ""))))
         order = list(DIMENSIONS) + list(CROSS_CUTTING)
         rows.sort(key=lambda r: order.index(r[0]) if r[0] in order else len(order))
         for d, q, st, rs, dr in rows:
-            L.append(f"| {_dim_label(d)} | {q} | {st} | {rs} | {dr} |")
+            L.append(f"| {_dim_label(d) if d else '?'} | {q} | {st} | {rs} | {dr} |")
         for d in check_inventory(forks, inventory):
             L.append(f"| {_dim_label(d)} | | **{T['missing_dim']}** | | |")
-    if tree:
-        L += ["", f"## {T['tree']}", "", tree_markdown(tree, forks, lang=lang, scale=scale, unit=unit,
-                                                        kind=kind, purposes=purposes)]
     if references:
         L += ["", f"## {T['refs']}", ""] + [f"- {x}" for x in references]
     return "\n".join(L)
+
+
+def _check_lang(lang):
+    if lang not in _TXT:
+        raise ValueError(f"lang must be one of {sorted(_TXT)}, not {lang!r}")
+    return lang
 
 
 # ----- decision tree
@@ -1034,13 +1223,13 @@ def decision_tree(data, compute: Callable, forks: dict, res: pd.DataFrame, mater
     stay at their baseline. Returns a nested dict for tree_markdown."""
     kind = kind or res.attrs.get("kind", "proportion")
     rk = ranked_decisions(res, forks, materiality)
-    keep = rk[rk.group.isin(["material", "indeterminate", "point_only"])]
+    keep = rk[rk.group.isin(["material", "indeterminate", "point_only", "no_threshold"])]
     if materiality is not None and "point_only" in set(keep.group):
         keep = keep[(keep.group != "point_only") | (keep.delta_abs.abs() >= materiality)]
     order = list(dict.fromkeys(keep.fork))[:max_forks]
     added = []
     if fill and len(order) < max_forks:
-        rest = rk[rk.group.isin(["negligible", "point_only", "point_small"]) & ~rk.fork.isin(order)]
+        rest = rk[rk.group.isin(["negligible", "point_only", "point_small", "no_threshold"]) & ~rk.fork.isin(order)]
         added = list(dict.fromkeys(rest.fork))[:max_forks - len(order)]
         order += added
     base = res.attrs["baseline"]
@@ -1050,7 +1239,8 @@ def decision_tree(data, compute: Callable, forks: dict, res: pd.DataFrame, mater
         return {"forks": [], "fixed": fixed, "added": [], "base": base, "highlights": [],
                 "root": {"leaf": (b.estimate, b.ci_low, b.ci_high, None), "path": {}, "skip": set()}}
     g = run_forks(data, compute, forks, baseline={k: base[k] for k in forks}, grid=order, subset=order,
-                  kind=kind, bootstrap=bootstrap, resample=resample, seed=seed, progress=progress)
+                  kind=kind, bootstrap=bootstrap, resample=resample, seed=seed, progress=progress,
+                  level=res.attrs.get("level", 0.95))
     leaves = {}
     scen = [sc for sc in _scenarios(forks, base, order) if sc[1] in ("", "grid") or sc[1] in order]
     for (_, r), sc in zip(g.iterrows(), scen):
@@ -1084,9 +1274,12 @@ def decision_tree(data, compute: Callable, forks: dict, res: pd.DataFrame, mater
         if best is None or n < best[0]:
             best = (n, list(perm), t)
     base_unit = res.iloc[0].get("unit") if "unit" in res else None
-    highlights = [(_pick(lab), recommended_config(forks, k, base)) for k, lab in (purposes or {}).items()]
+    highlights = []
+    for k, lab in (purposes or {}).items():
+        cfg = recommended_config(forks, k, base)
+        highlights.append((_pick(lab), cfg, [f for f in fixed if cfg[f] != base[f]], k))
     return {"forks": best[1], "fixed": fixed, "added": added, "base": base, "base_unit": base_unit,
-            "root": best[2], "highlights": highlights}
+            "root": best[2], "highlights": highlights, "few_clusters": bool(g.attrs.get("few_clusters"))}
 
 
 def _matches(leaf_node, cfg):
@@ -1103,10 +1296,36 @@ def _leaves(n):
     return out
 
 
+def _hl_marks(tree, n, forks, T, recommended=None, scale=1.0, pct=True):
+    """Labels of the purposes whose recommended path passes through leaf n. When the
+    recommendation also changes decisions outside the tree, the leaf is only the closest
+    path, and the label says so and gives the value of the full recommended definition."""
+    out = []
+    for h in tree.get("highlights", []):
+        lab, cfg = h[0], h[1]
+        off = h[2] if len(h) > 2 else []
+        if not _matches(n, cfg):
+            continue
+        if off:
+            txt = f"{T['path_rec']} {lab} ({T['off_tree']}: " + "; ".join(
+                _qa(_question(forks, f), _olabel(forks, f, cfg[f])) for f in off)
+            key = h[3] if len(h) > 3 else None
+            if recommended and key in recommended and not _isnan(recommended[key][0]):
+                e, u = recommended[key][0], recommended[key][3]
+                v = _other_unit(e, u, pct) if u and u != tree.get("base_unit") else _num(e, scale, pct)
+                txt += f"; {T['rec_value']}: {v}"
+            out.append(txt + ")")
+        else:
+            out.append(f"{T['recommended']} {lab}")
+    return out
+
+
 def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0, unit: str = "",
-                  kind: str = "proportion", purposes: dict | None = None) -> str:
-    """Render a decision_tree() as an indented Markdown list; the baseline path is marked."""
-    _LANG[0] = lang
+                  kind: str = "proportion", purposes: dict | None = None,
+                  recommended: dict | None = None) -> str:
+    """Render a decision_tree() as an indented Markdown list; recommended paths and the
+    reference are marked."""
+    _LANG[0] = _check_lang(lang)
     T = _TXT[lang]
     pct = kind == "proportion" or unit == "%"
     if unit == "%":
@@ -1114,22 +1333,28 @@ def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0,
     base = tree["base"]
     L = []
 
-    def on_base(path):
-        return all(base[k] == v for k, v in path.items())
-
     def walk(n, depth, path):
         ind = "  " * depth
         for f in n.get("irrelevant", []):
             L.append(f"{ind}- *{_question(forks, f)}: {T['irrelevant']}*")
         if "leaf" in n:
             e, lo, hi, u = n["leaf"]
-            ci = "" if _isnan(lo) else f" ({_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)})"
-            other = f" [{u}]" if u and u != tree.get("base_unit") else ""  # different quantity
-            marks = [f"{T['recommended']} {lab}" for lab, cfg in tree.get("highlights", []) if _matches(n, cfg)]
+            if _isnan(e):
+                L.append(f"{ind}- *{T['not_computable']}*")
+                return
+            if u and u != tree.get("base_unit"):              # different quantity
+                ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_plain(lo, pct)} {T['to']} {_plain(hi, pct)})"
+                L.append(f"{ind}- {T['leaf']}**{_other_unit(e, u, pct)}**{ci} [{T['diff_q']}]"
+                         + (f" ← {'; '.join(_hl_marks(tree, n, forks, T, recommended, scale, pct))}"
+                            if _hl_marks(tree, n, forks, T, recommended, scale, pct) else ""))
+                return
+            ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)})"
+            other = ""
+            marks = _hl_marks(tree, n, forks, T, recommended, scale, pct)
             if _matches(n, base):
                 marks.append(T["ref_mark"])
             mark = f" ← {'; '.join(marks)}" if marks else ""
-            L.append(f"{ind}- **{_num(e, scale, pct)}**{ci}{other}{mark}")
+            L.append(f"{ind}- {T['leaf']}**{_num(e, scale, pct)}**{ci}{other}{mark}")
             return
         f = n["fork"]
         L.append(f"{ind}- {_question(forks, f)}")
@@ -1142,6 +1367,8 @@ def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0,
         L += ["", f"{T['small']}: " + "; ".join(_question(forks, f) for f in tree["added"])]
     if tree["fixed"]:
         L += ["", f"{T['fixed']}: " + "; ".join(_question(forks, f) for f in tree["fixed"])]
+        if tree.get("highlights"):
+            L += ["", T["tree_note"]]
     return "\n".join(L)
 
 
@@ -1162,14 +1389,27 @@ def _rtl(s: str) -> str:
         mirror = str.maketrans("()[]{}<>", ")(][}{><")
         heb = "\u0590-\u05FF"
         runs = re.findall(f"[{heb}\\s\"'\u05f3\u05f4]+|[^{heb}\\s]+", s)
-        out = []
-        for r in reversed(runs):
-            if _HEB.search(r):
-                out.append(r[::-1])
-            elif not re.search(r"[A-Za-z0-9]", r):
-                out.append(r[::-1].translate(mirror))
+        items = []                       # (text, is_ltr) in logical order
+        for r in runs:
+            m = re.match(r"^(.*?)([$\u20aa\u20ac]?[A-Za-z0-9](?:.*[A-Za-z0-9%])?)(.*)$", r) if not _HEB.search(r) else None
+            if m:
+                # neutral characters at the edges of a left-to-right run (e.g. "-" in "ב-2020",
+                # "?" in "A?") take the paragraph direction, as in the Unicode bidi algorithm
+                items += [(m.group(1), False), (m.group(2), True), (m.group(3), False)]
             else:
-                out.append(r)
+                items.append((r, False))
+        items = [x for x in items if x[0]]
+        merged = []                      # "90 days": consecutive LTR runs stay one run
+        for t, ltr in items:
+            if ltr and len(merged) >= 2 and merged[-1][0].isspace() and merged[-2][1]:
+                sp = merged.pop()[0]
+                merged[-1] = (merged[-1][0] + sp + t, True)
+            else:
+                merged.append((t, ltr))
+        items = merged
+        out = []
+        for t, ltr in reversed(items):
+            out.append(t if ltr else t[::-1].translate(mirror))
         return "".join(out)
 
 
@@ -1186,33 +1426,53 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     pct = kind == "proportion" or unit == "%"
     s = 100 if pct else (scale or 1.0)
     T = _TXT[lang]
+    few = bool(res.attrs.get("few_clusters"))
     rk = ranked_decisions(res, forks, materiality)
     rk = rk[rk.delta_abs.notna()].head(max_rows).iloc[::-1]
     colors = {"material": "#ec4647", "indeterminate": "#f2a600", "point_only": "#f2a600", "negligible": "#888780",
-              "point_small": "#888780"}
-    fig, ax = plt.subplots(figsize=(8, 0.55 * len(rk) + 1.6), dpi=150)
-    if materiality is not None:
-        ax.axvspan(-materiality * s, materiality * s, color="#fbe9c6", zorder=0)
-    ax.axvline(0, color="#b4b2a9", lw=1, zorder=1)
-    for i, (_, r) in enumerate(rk.iterrows()):
-        c = colors.get(r.group, "#888780")
-        if not _isnan(r.get("delta_ci_low")):
-            ax.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2, zorder=2)
-        ax.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3)
+              "point_small": "#888780", "no_threshold": "#5f5e5a"}
+    lo_all = [v * s for v in list(rk.delta_abs) + ([] if few else list(rk.get("delta_ci_low", []))) if not _isnan(v)]
+    hi_all = [v * s for v in list(rk.delta_abs) + ([] if few else list(rk.get("delta_ci_high", []))) if not _isnan(v)]
+    extent = max([abs(v) for v in lo_all + hi_all] + [0])
+    m_s = materiality * s if materiality is not None else None
+    zoom = m_s is not None and extent > 8 * m_s       # the ±m band would be a sliver: add a zoomed panel
+    h_fig = 0.55 * len(rk) + 1.6
+    if zoom:
+        fig, (ax, az) = plt.subplots(1, 2, figsize=(10, h_fig), dpi=150, sharey=True,
+                                     gridspec_kw={"width_ratios": [2.4, 1]})
+        axes = [ax, az]
+    else:
+        fig, ax = plt.subplots(figsize=(8, h_fig), dpi=150)
+        axes = [ax]
+    for a_ in axes:
+        if m_s is not None:
+            a_.axvspan(-m_s, m_s, color="#fbe9c6", zorder=0)
+        a_.axvline(0, color="#b4b2a9", lw=1, zorder=1)
+        for i, (_, r) in enumerate(rk.iterrows()):
+            c = colors.get(r.group, "#888780")
+            if not few and not _isnan(r.get("delta_ci_low")):
+                a_.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2, zorder=2)
+            a_.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3)
+        for sp in ("top", "right"):
+            a_.spines[sp].set_visible(False)
+    xl = T["change_ref"] + (f" ({T['pp']})" if pct else (f" ({unit})" if unit else ""))
+    ax.set_xlabel(_rtl(xl))
+    if zoom:
+        az.set_xlim(-3 * m_s, 3 * m_s)
+        az.set_xlabel(_rtl(f"±3 × {T['m']}"))
+        az.tick_params(axis="y", left=False)
     ax.set_yticks(range(len(rk)))
     ax.set_yticklabels([_rtl(_qa(q, a)) for q, a in zip(rk.question, rk.alternative)], fontsize=8)
-    ax.set_xlabel(_rtl(T["change"]) + (" (pp)" if pct else (f" ({unit})" if unit else "")))
-    for sp in ("top", "right"):
-        ax.spines[sp].set_visible(False)
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     lg = T["lg"]
-    h = [Line2D([], [], color="#ec4647", marker="o", lw=2, label=_rtl(lg[0])),
-         Line2D([], [], color="#f2a600", marker="s", lw=2, label=_rtl(lg[1])),
-         Line2D([], [], color="#888780", marker="s", lw=2, label=_rtl(lg[2]))]
+    present = set(rk.group)
+    spec = [({"material"}, "#ec4647", "o", lg[0]), ({"indeterminate", "point_only"}, "#f2a600", "s", lg[1]),
+            ({"negligible", "point_small"}, "#888780", "s", lg[2]), ({"no_threshold"}, "#5f5e5a", "s", T["change"])]
+    h = [Line2D([], [], color=c, marker=mk, lw=2, label=_rtl(lb)) for gs, c, mk, lb in spec if gs & present]
     if materiality is not None:
         h.append(Patch(color="#fbe9c6", label=_rtl(lg[3])))
-    fig.legend(handles=h, fontsize=7, loc="upper center", ncol=len(h), frameon=False)
+    fig.legend(handles=h, fontsize=7.5, loc="upper center", ncol=len(h), frameon=False)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(path)
     plt.close(fig)
@@ -1225,7 +1485,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     order, never sorted by value), results at the leaves. The path recommended for each
     purpose is drawn in its own colour; the reference definition is outlined in gray and
     labelled as a reference, not a recommendation. Needs matplotlib."""
-    _LANG[0] = lang
+    _LANG[0] = _check_lang(lang)
     import textwrap
 
     import matplotlib
@@ -1239,9 +1499,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         scale = 100
     base = tree["base"]
     root = tree["root"]
-    hl = [(lab, cfg, col) for (lab, cfg), col in zip(tree.get("highlights", []), ["#257de0", "#f47230", "#00b894"])]
+    hl = [(h[0], h[1], col, h[2] if len(h) > 2 else [])
+          for h, col in zip(tree.get("highlights", []), ["#257de0", "#f47230", "#00b894", "#8e44ad"])]
     rtl = lang == "he"
-    sx = -1 if rtl else 1
+    sx = -1.7 if rtl else 1.7          # horizontal space per decision level (room for labels)
     items, edges, nodes = [], [], []
     y = [0]
 
@@ -1263,10 +1524,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     lay(root, 0)
     n_leaf = max(1, y[0])
     depth_max = max(d for d, _, _ in items)
-    fig, ax = plt.subplots(figsize=(3.0 * (depth_max + 1) + 1.5, 0.55 * n_leaf + 1.9), dpi=150)
+    fig, ax = plt.subplots(figsize=(4.4 * (depth_max + 1) + 2.0, 0.6 * n_leaf + 2.4), dpi=150)
 
     def colours(n):
-        return [col for _, cfg, col in hl if any(_matches(lf, cfg) for lf in _leaf_nodes(n))]
+        return [col for _, cfg, col, _o in hl if any(_matches(lf, cfg) for lf in _leaf_nodes(n))]
 
     for d0, y0, d1, y1, lab, ch in edges:
         cols = colours(ch)
@@ -1278,7 +1539,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         else:
             ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color="#b4b2a9",
                     lw=1, zorder=1)
-        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=6.5,
+        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=7,
                 ha="right" if rtl else "left", va="bottom", color="#444441", zorder=4)
     for d, yy, n in nodes:
         lines = textwrap.wrap(_question(forks, n["fork"]), 24)
@@ -1287,24 +1548,30 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     for d, yy, n in items:
         e, lo, hi, u = n["leaf"]
         other = u and u != tree.get("base_unit")
-        lbl = _num(e, scale, pct) + ("*" if other else "")
-        cols = [col for _, cfg, col in hl if _matches(n, cfg)]
+        lbl = ((f"{e:,.4g}" if other and not _isnan(e) and not (pct and 0 <= e <= 1) else _num(e, scale, pct))
+               or "n/a") + ("*" if other else "")
+        cols = [col for _, cfg, col, _o in hl if _matches(n, cfg)]
         is_ref = _matches(n, base)
         ec = cols[0] if cols else ("#5f5e5a" if is_ref else "#d3d1c7")
+        if is_ref and cols:            # keep the reference visible under a highlight: dashed outer ring
+            ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=9, ha="center", va="center", color="none",
+                    bbox=dict(boxstyle="round,pad=0.55", fc="none", ec="#5f5e5a", lw=1.2, ls="--"), zorder=2)
         ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=9, ha="center", va="center",
                 fontweight="bold" if cols else "normal", color=cols[0] if cols else "#2c2c2a",
                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=ec, lw=1.6 if (cols or is_ref) else 0.8,
                           ls="--" if (is_ref and not cols) else "-"))
         if is_ref:
-            ax.text(sx * (depth_max + 1.2), yy, _rtl(T["ref_mark"]), fontsize=6.5, color="#5f5e5a",
+            ax.text(sx * (depth_max + 0.9) + (-0.4 if rtl else 0.4), yy, _rtl(T["ref_mark"]), fontsize=6.5, color="#5f5e5a",
                     ha="left" if not rtl else "right", va="center")
         ax.plot([sx * d, sx * (depth_max + 0.6)], [yy, yy], color="#d3d1c7", lw=0.6, ls=":", zorder=0)
-    ax.set_xlim(sorted([sx * -0.8, sx * (depth_max + 1.6)]))
+    ax.set_xlim(sorted([sx * -0.6, sx * (depth_max + 1.25)]))
     ax.set_ylim(n_leaf - 0.4, -0.8)
     ax.axis("off")
-    handles = [Line2D([], [], color=col, lw=2.2, label=_rtl(f"{T['recommended']} {lab}")) for lab, _, col in hl]
+    handles = [Line2D([], [], color=col, lw=2.2,
+                      label=_rtl(f"{T['path_rec']} {lab} ({T['off_tree']})" if off else f"{T['recommended']} {lab}"))
+               for lab, _, col, off in hl]
     handles.append(Line2D([], [], color="#5f5e5a", lw=1.2, ls="--", label=_rtl(T["ref_mark"])))
-    fig.legend(handles=handles, fontsize=7, loc="upper center", ncol=len(handles), frameon=False)
+    fig.legend(handles=handles, fontsize=8, loc="upper center", ncol=min(len(handles), 3), frameon=False)
     notes = []
     irr_where = []
     order_ = tree.get("forks", [])
@@ -1316,17 +1583,24 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
                                            if k in n.get("path", {}) and k not in n.get("skip", set())})
     for f, paths in by_f.items():
         common = {k: v for k, v in paths[0].items() if all(p.get(k) == v for p in paths)}
-        irr_where.append((f, "; ".join(_olabel(forks, k, v) for k, v in common.items())))
+        if common or not any(paths):
+            where = "; ".join(_olabel(forks, k, v) for k, v in common.items())
+        else:                          # no shared condition: list each path's condition
+            alts = list(dict.fromkeys("; ".join(_olabel(forks, k, v) for k, v in p.items()) for p in paths))
+            where = f" {T['or']} ".join(f"[{a}]" for a in alts)
+        irr_where.append((f, where))
     for f, where in dict.fromkeys(irr_where):
-        notes.append(_rtl(f"{_question(forks, f)} {T['irrelevant']}" + (f": {where}" if where else "")))
+        notes.append(f"{_question(forks, f)} {T['irrelevant']}" + (f": {where}" if where else ""))
     if any(n["leaf"][3] and n["leaf"][3] != tree.get("base_unit") for _, _, n in items):
-        notes.append(_rtl("* " + T["not_compared"]))
+        notes.append("* " + T["not_compared"])
     if tree.get("fixed") and hl:
-        notes.append(_rtl(T["tree_note"]))
+        notes.append(T["tree_note"])
     if notes:
-        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=7, color="#5f5e5a",
+        notes = ["\n".join(_rtl(x) for x in textwrap.wrap(nt, 140)) for nt in notes]
+        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=8.5, color="#5f5e5a",
                  ha="right" if rtl else "left", va="bottom")
-    fig.tight_layout(rect=(0, 0.02 * len(notes), 1, 0.95))
+    n_lines = sum(nt.count("\n") + 1 for nt in notes)
+    fig.tight_layout(rect=(0, min(0.45, 0.035 * n_lines), 1, 0.93))
     fig.savefig(path)
     plt.close(fig)
     return path
@@ -1341,9 +1615,58 @@ def _leaf_nodes(n):
     return out
 
 
-def _first_path(n):
-    return n.get("path", {})
 
+def _validate_inventory(forks: dict, inventory: list | None):
+    """Clear errors for statuses or dimensions the report cannot render."""
+    keys = set(DIMENSIONS) | set(CROSS_CUTTING)
+    problems = []
+    for name, f in forks.items():
+        if f.get("status", "tested") not in STATUS:
+            problems.append(f"fork {name!r}: unknown status {f.get('status')!r} (use one of {sorted(STATUS)})")
+    for i, it in enumerate(inventory or []):
+        if it.get("status", "not_tested") not in STATUS:
+            problems.append(f"inventory item {i}: unknown status {it.get('status')!r} (use one of {sorted(STATUS)})")
+        d = it.get("dimension")
+        for x in (d if isinstance(d, (list, tuple)) else [d]):
+            if x not in keys:
+                problems.append(f"inventory item {i}: unknown dimension {x!r}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return [n for n, f in forks.items() if not f.get("dimension")]
+
+
+def _untranslated(forks, purposes, inventory, lang):
+    """Text fields that have no entry in lang (they will be shown in English)."""
+    if lang == "en":
+        return []
+    out = []
+
+    def chk(where, x):
+        if isinstance(x, str) and x and re_latin(x):
+            out.append(where)
+        elif isinstance(x, dict) and any(k in x for k in _TXT) and lang not in x:
+            out.append(where)
+    for n, f in forks.items():
+        chk(f"{n}.question", f.get("question"))
+        for k in ("convention", "status_note"):
+            chk(f"{n}.{k}", f.get(k))
+        for o, r in (f.get("rationale") or {}).items():
+            for k, v in (r or {}).items():
+                chk(f"{n}.rationale[{o}].{k}", v)
+        for p_, r in (f.get("recommend") or {}).items():
+            if isinstance(r, dict):
+                chk(f"{n}.recommend[{p_}].why", r.get("why"))
+    for k, v in (purposes or {}).items():
+        chk(f"purposes[{k}]", v)
+    for i, it in enumerate(inventory or []):
+        for k in ("question", "reason", "direction"):
+            chk(f"inventory[{i}].{k}", it.get(k))
+    return out
+
+
+def re_latin(x):
+    """True for text written without a single Hebrew letter (so not translated)."""
+    return not _HEB.search(x) and bool(__import__("re").search(r"[A-Za-z]{3}", x))
 
 
 def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_dir: str, title: str,
@@ -1351,10 +1674,15 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
                   not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int = 0,
                   resample: Callable | None = None, seed: int = 0, progress: bool = False,
                   purposes: dict | None = None, references: list[str] | None = None,
-                  inventory: list | None = None) -> dict:
+                  inventory: list | None = None, materiality_note: str | dict | None = None) -> dict:
     """Write the full decision package to out_dir and return the file paths:
-    report.md (decision-first report), forest.png, tree.png and full_table.md (appendix)."""
+    report.md (decision-first report), forest.png, tree.png and full_table.md (appendix),
+    plus "warnings": dimensions with no decision considered, forks without a dimension,
+    a missing materiality, and text fields with no translation into lang."""
     import os
+    import sys
+    _check_lang(lang)
+    no_dim = _validate_inventory(forks, inventory)
     os.makedirs(out_dir, exist_ok=True)
     kind = res.attrs.get("kind", "proportion")
     paths = {k: os.path.join(out_dir, v) for k, v in
@@ -1364,8 +1692,10 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
                          bootstrap=bootstrap, resample=resample, seed=seed, progress=progress,
                          purposes=purposes)
     base = res.attrs["baseline"]
+    level = res.attrs.get("level", 0.95)
+    rec_info = {k: {} for k in (purposes or {})}
     recommended = {k: estimate_config(data, compute, recommended_config(forks, k, base), kind,
-                                      bootstrap, resample, seed)
+                                      bootstrap, resample, seed, level=level, info=rec_info[k])
                    for k in (purposes or {})}
     have_plots = True
     try:
@@ -1377,15 +1707,33 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
     md = decision_report(res, forks, title, materiality, lang=lang, scale=scale, unit=unit,
                          not_checkable=not_checkable, tree=tree, plot_path="forest.png" if have_plots else None,
                          purposes=purposes, recommended=recommended, references=references,
-                         inventory=inventory)
+                         inventory=inventory, materiality_note=materiality_note, rec_info=rec_info)
+    warnings = []
     missing = check_inventory(forks, inventory)
     if missing:
-        import sys
-        print("WARNING: no decision considered for: " + ", ".join(missing), file=sys.stderr)
+        warnings.append("no decision considered for: " + ", ".join(missing))
+    if no_dim:
+        warnings.append("forks without a dimension: " + ", ".join(no_dim))
+    if materiality is None:
+        warnings.append("no materiality set: decisions are not classified")
+    elif not materiality_note:
+        warnings.append("materiality_note missing: say why the materiality has this size")
+    if purposes:
+        for k in purposes:
+            dflt = [f for f in forks if _recommend(forks, f, k)[0] is None]
+            if dflt:
+                warnings.append(f"no recommendation for purpose {k!r} on: " + ", ".join(dflt))
+    tr = _untranslated(forks, purposes, inventory, lang)
+    if tr:
+        warnings.append(f"{len(tr)} text fields have no {lang!r} text and are shown as written: "
+                        + ", ".join(tr[:8]) + (" ..." if len(tr) > 8 else ""))
+    for w in warnings:
+        print("WARNING: " + w, file=sys.stderr)
     if have_plots:
         md = md.replace(f"## {_TXT[lang]['tree']}\n", f"## {_TXT[lang]['tree']}\n\n![](tree.png)\n", 1)
     with open(paths["report"], "w", encoding="utf-8") as fh:
         fh.write(md + "\n")
     with open(paths["table"], "w", encoding="utf-8") as fh:
         fh.write(to_markdown(res, forks, title, scale=scale, unit=unit or None, materiality=materiality) + "\n")
+    paths["warnings"] = warnings
     return paths

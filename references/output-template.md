@@ -3,16 +3,18 @@
 The reader is deciding how to define a metric. Lead with the decision, not the method.
 Every section answers one question the reader has, in this order:
 
-| # | Section | The reader's question |
-|---|---|---|
-| 1 | Bottom line | What is the number, how much does it depend on the definition, and how many decisions really matter? |
-| 2 | Decisions that change the result | Which choices must I make carefully, what does each option actually measure, what do you recommend for my purpose, and why? |
-| 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? |
-| 4 | Decisions that do not change the result | What can I settle by convention without debate? |
-| 5 | What cannot be checked | Which choices were made for me by the data, and what could they hide? |
-| 5b | Which decisions were considered | Did the analysis look at everything, and why were some decisions left out? |
-| 6 | Recommended definition | What exactly do I implement? |
-| 7 | Appendix | How was this computed, and can I verify it? |
+| # | Section | The reader's question | Written by |
+|---|---|---|---|
+| 1 | Bottom line | What is the recommended definition for my purpose, what number does it give, how does it differ from the reference, and how many decisions really matter? | engine |
+| 1b | What this number is for | What is it meant to estimate, and which assumptions were made for me? | you |
+| 2 | Decisions that change the result, then unresolved ones | Which choices must I make carefully, what does each option measure, what do you recommend for my purpose, and why? | engine (cards); you add basis, certainty and what would resolve unresolved ones |
+| 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? | engine; you add one sentence on interactions |
+| 4 | Decisions that do not change the result | What can I settle by convention, and why that option? | engine |
+| 4b | Different quantities; could not be computed | Which options measure something else, and which could not be computed? | engine |
+| 5 | What cannot be checked | Which choices were made for me by the data, and what could they hide? | engine (from the inventory) |
+| 5b | Which decisions were considered | Did the analysis look at everything, and why were some decisions left out? | engine (inventory) |
+| 6 | Recommended definition | What exactly do I implement? | you |
+| 7 | Appendix | How was this computed, and can I verify it? | engine (full_table.md) plus you (profile, code, references) |
 
 Language: write in the user's language. Every decision is shown as a **plain-language question** with **plain-language options** (set `question` and `labels` on each fork), never as a code identifier. In Hebrew or Arabic, start every line, list item and first table column with a word in that language; code blocks and formulas are exempt.
 
@@ -20,17 +22,19 @@ Language: write in the user's language. Every decision is shown as a **plain-lan
 
 ## Data mode: let the engine write it
 
-`report_bundle()` (in `scripts/fork_engine.py`) writes sections 1–5 and the appendix table:
-`report.md`, `forest.png` (every alternative's change with its CI, sorted as above, with the ±materiality band) and `tree.png` (decision tree, baseline path highlighted). Then add sections 1b, 2's "why", 6 and 7's prose yourself, as below. Show the images inline or attach them.
+`report_bundle()` (in `scripts/fork_engine.py`) writes `report.md` with sections 1, 2, 3, 4, 4b, 5, 5b and the references, in that order: the bottom line (each recommended definition with its number, CI and every departure from the reference, any fork that has no recommendation, the reference, the range across the recommended definitions, the counts, the materiality and its basis), a rationale card per decision that matters (options, what each measures, when it is right, what it costs, result, change with CI, recommendation per purpose, convention, approximation note), the tree with each purpose's recommended path, the decisions that do not change the result with the reason for the recommended option, and the inventory. It also writes `forest.png`, `tree.png` and `full_table.md`. Do not rewrite these sections: add 1b, the basis and certainty of each recommendation in 2, a sentence on interactions in 3, section 6 and the rest of 7, and resolve or state every warning `report_bundle` returns. Show the images inline or attach them.
 
 ## Section contents
 
 ```
-## 1. Bottom line                                   (3 lines, no more)
-- The number under the recommended definition, with its 95% CI.
-- Range across the decisions that change the result or are unresolved.
-- How many decisions change the result; how many are unresolved; the materiality m and where it came from
-  (user / gap between compared units / precision fallback = CI half-width, then also judge by relative change).
+## 1. Bottom line
+- For each purpose: the recommended definition's number with its CI, and how that definition differs
+  from the reference (or "same as the reference"); forks with no recommendation for that purpose.
+- The reference definition (a comparison point fixed in advance, not a recommendation).
+- Range across the recommended definitions (not across options nobody recommends).
+- How many decisions change the result; how many are unresolved; the materiality m and why it has
+  that size (owner / gap between compared units / an assumption / precision fallback = CI half-width,
+  then also judge by relative change).
 Below it: the forest plot.
 
 ## 1b. What this number is for                      (2-3 lines)
@@ -81,9 +85,19 @@ Full table (full_table.md: numerators, denominators, CIs, CI method, B, number o
 data profile, code, references (APA 7, only verified sources; mark anything unverified).
 ```
 
-## Aggregate and planning mode
+## Aggregate mode
 
-Same order. There is no paired CI, so no decision is classed as changing or not changing the result: list decisions by the size of the point change (aggregate mode, arithmetic shown) or by expected direction and the formula that sets the size (planning mode), labelled "uncertainty not assessed". Skip the tree unless the joint combinations can be computed.
+Same sections. There is no paired CI, so no decision is classed as changing or not changing the result: list decisions by the size of the point change, with the arithmetic shown, labelled "uncertainty not assessed". Skip the tree unless the joint combinations can be computed.
+
+## Planning mode (no data)
+
+Same order, with these contents:
+1. **Bottom line**: the recommended definition for each purpose in one or two sentences, the reference (convention) definition, and the two or three decisions expected to move the number most, each with its expected direction and the formula from framework §3 that sets its size (e.g. "excluding in-hospital deaths raises the rate by about d·(p_s − p)/(1 − d)"). No number, no range, no classes.
+2. **Decisions expected to matter**: the rationale card without the result columns (option, what it measures, right when, what you give up), the recommendation per purpose and why, the convention.
+3. **Tree**: skip, or describe in words which decisions depend on others.
+4. **Decisions expected not to matter**: one line each, with the reason.
+5 and 5b. **What the data will need, and the inventory**: every dimension with its planned handling and the fields needed to test it; mark what will be not evaluable if a field is missing.
+6. **Recommended definition**, then the `FORKS` and `compute` skeleton that will produce the full report once data arrive.
 
 ## Quick answer
 

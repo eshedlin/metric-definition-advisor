@@ -2,7 +2,7 @@
 
 Each entry lists the forks that most often change results, mapped to the framework dimension (number in brackets). This is a starting checklist, not an exhaustive list: always also walk the 11 dimensions and the cross-cutting issues in `framework.md`. Directions are typical, not guaranteed, and are derived from the mechanisms in framework §3 rather than from cited studies; quantify in data mode before relying on them.
 
-Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/readmission/`.
+Worked, runnable examples: `examples/repeat_purchase/` (real data, complete pattern: rationale, purposes, inventory) and `examples/readmission/` (synthetic, complete pattern); `examples/incidence/` and `examples/churn/` are smaller.
 
 ---
 
@@ -106,7 +106,7 @@ Persistence is the duration from initiation to discontinuation of therapy; compl
 
 ### Churn / retention
 - **Inactivity threshold** [3,5]: short thresholds count natural gaps (seasonal users) as churn (rate up).
-- **"Active at start" definition** [2]: long lookback brings already-gone customers into the denominator, who then "churn" again (rate up, sometimes doubled).
+- **"Active at start" definition** [2]: long lookback brings already-gone customers into the denominator, who then "churn" again (rate up; the size depends on how many inactive customers the lookback brings in).
 - **New customers in the month** [2]: in or out of the denominator; mixes early-life churn into the cohort.
 - **Returners** [3,8]: still churn vs reclassified; reclassification needs follow-up and changes with data end.
 - **Unit** [1,11]: customer count vs revenue-weighted (revenue churn, net revenue retention).
@@ -140,7 +140,12 @@ Persistence is the duration from initiation to discontinuation of therapy; compl
 - **Respondent base** [2,10]: who is invited and who responds (non-response bias); **weighting** [11]; NPS discards the middle of the scale, so report the distribution too.
 
 ### Employee attrition
-- **Voluntary vs all leavers** [3]; **headcount denominator** [2]: start, end or average; **transfers** [6].
+- **Which leavers count** [3]: voluntary only, all leavers, or regretted leavers; retirement, death and end of a fixed-term contract are separate exit types (competing events [9], not voluntary leaving).
+- **Denominator** [1,2]: headcount at the start of the year (a proportion: share of employees who left) vs average headcount (leavers per average headcount, an events-per-person-time quantity that can exceed 1, so a different `unit`); full-time equivalents vs people.
+- **Eligibility** [2]: interns, temporary and contract staff; employees on long leave; new hires during the year (in an average-headcount denominator, not in a start cohort).
+- **Episodes** [6]: rehires and boomerangs (one person, two exits?), internal transfers between units (an exit for the unit, not for the company), mergers and reorganisations.
+- **Time zero and window** [4,5]: calendar year vs rolling 12 months; date of resignation vs last day worked.
+- **Attribution** [cross-cutting]: which unit or manager is credited with an exit after a transfer.
 
 ---
 

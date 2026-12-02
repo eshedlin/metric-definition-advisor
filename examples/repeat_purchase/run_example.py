@@ -37,14 +37,14 @@ FORKS = {
  "window": {"options": [90, 30, 180], "dimension": "window",
             "question": "Within how many days must the second purchase happen?",
             "labels": {90: "90 days", 30: "30 days", 180: "180 days"},
-            "rationale": {90: {"measures": "early repeat buying, about one purchase cycle for music",
+            "rationale": {90: {"measures": "early repeat buying (descriptive check: among customers who returned by June 1998, the median time to the second paid purchase was 57 days and 60% returned within 90 days)",
                                "use_when": "judging onboarding and the first re-engagement campaign",
                                "cost": "misses slower buyers who return later"},
                           30: {"measures": "very fast repeat buying", "use_when": "products bought weekly",
                                "cost": "most CD buyers have not had a reason to return yet"},
                           180: {"measures": "repeat buying over half a year", "use_when": "forecasting revenue from a cohort",
                                 "cost": "slow to report; mixes onboarding with later marketing"}},
-            "recommend": {"marketing": {"option": 90, "why": "Matches the re-engagement campaign horizon and reports early."},
+            "recommend": {"marketing": {"option": 90, "why": "Reports within a quarter and covers most early returns; the 90-day campaign horizon is an assumption to confirm with the owner."},
                           "finance": {"option": 180, "why": "Revenue planning needs the fuller picture of repeat buying."}}},
  "same_day": {"options": [False, True], "dimension": "episodes",
               "question": "Does a second order on the same day as the first count as a repeat purchase?",
@@ -54,8 +54,8 @@ FORKS = {
                             True: {"measures": "any second order record", "use_when": "never for repeat purchase",
                                    "cost": "split baskets and order corrections look like loyalty"}},
               "recommend": {"marketing": {"option": False, "why": "Same-day records are usually one shopping visit."},
-                            "finance": {"option": False, "why": "Same reason."}}},
- "event": {"options": ["any", "positive", "min5"], "dimension": "event",
+                            "finance": {"option": False, "why": "Same-day records are usually one shopping visit."}}},
+ "event": {"options": ["positive", "any", "min5"], "dimension": "event",
            "question": "Which later purchases count?",
            "labels": {"any": "any record", "positive": "only purchases with a positive amount",
                       "min5": "only purchases of $5 or more"},
@@ -71,20 +71,25 @@ FORKS = {
                "question": "When does the window start?",
                "labels": {"first_purchase": "at the first purchase", "month_end": "at the end of the first month"},
                "rationale": {"first_purchase": {"measures": "time since the customer's own first purchase",
-                                                "use_when": "customer-level behaviour", "cost": "none"},
+                                                "use_when": "customer-level behaviour",
+                                                "cost": "cohort results do not close on calendar month boundaries, so monthly reports must wait for the last customer's window"},
                              "month_end": {"measures": "returns within a window after the acquisition month",
                                            "use_when": "monthly cohort reporting aligned to calendar months",
                                            "cost": "early-month customers get up to a month more to return"}},
                "recommend": {"marketing": {"option": "first_purchase", "why": "Every customer gets the same time to return."},
-                             "finance": {"option": "first_purchase", "why": "Same reason."}}},
+                             "finance": {"option": "first_purchase", "why": "Every customer gets the same time to return."}}},
  "boundary": {"options": ["le", "lt"], "dimension": "window", "question": "Does the last day of the window count?",
               "labels": {"le": "yes", "lt": "no"},
               "recommend": {"marketing": {"option": "le", "why": "'Within 90 days' includes day 90."},
-                            "finance": {"option": "le", "why": "Same."}}},
+                            "finance": {"option": "le", "why": "'Within 180 days' includes day 180."}}},
  "cohort": {"options": ["q1", "jan"], "dimension": "eligibility", "question": "Which new customers are included?",
             "labels": {"q1": "first purchase in January to March 1997", "jan": "January 1997 only"},
+            "rationale": {"q1": {"measures": "the whole acquisition cohort in the data", "use_when": "describing new customers of the quarter",
+                                 "cost": "mixes three acquisition months"},
+                          "jan": {"measures": "one acquisition month", "use_when": "the question is about January customers only",
+                                  "cost": "a scope change, not a better definition; a third of the customers, so less precise"}},
             "recommend": {"marketing": {"option": "q1", "why": "The whole acquisition cohort available."},
-                          "finance": {"option": "q1", "why": "Same."}}},
+                          "finance": {"option": "q1", "why": "The whole acquisition cohort available."}}},
  "large_first": {"options": ["keep", "exclude"], "dimension": "outliers",
                  "question": "Customers with a very large first order (top 1%)?",
                  "labels": {"keep": "kept", "exclude": "excluded"},
@@ -98,21 +103,26 @@ FORKS = {
                  "question": "How are the acquisition weeks combined?",
                  "labels": {"pooled": "all customers together", "weekly_mean": "average of weekly cohort rates"},
                  "recommend": {"marketing": {"option": "pooled", "why": "One rate per customer, weeks weighted by size."},
-                               "finance": {"option": "pooled", "why": "Same."}}},
- "unit": {"options": ["customer", "revenue"], "dimension": "grain", "question": "What is counted?",
-          "labels": {"customer": "customers", "revenue": "first-order revenue from customers who returned"},
-          "rationale": {"customer": {"measures": "share of new customers who buy again", "use_when": "customer behaviour",
-                                     "cost": "a $5 and a $500 customer count the same"},
-                        "revenue": {"measures": "share of first-order value that comes back", "use_when": "revenue planning",
-                                    "cost": "a different quantity; driven by a few large customers"}},
+                               "finance": {"option": "pooled", "why": "One rate per customer, weeks weighted by size."}}},
+ "unit": {"options": ["customer", "repeat_spend"], "dimension": "grain", "question": "What is counted?",
+          "labels": {"customer": "share of customers who buy again", "repeat_spend": "repeat spend per new customer ($)"},
+          "rationale": {"customer": {"measures": "share of new customers who buy again", "use_when": "re-engagement and customer behaviour",
+                                     "cost": "a $5 and a $500 customer count the same; says nothing about revenue"},
+                        "repeat_spend": {"measures": "average amount spent on repeat purchases in the window, per new customer",
+                                         "use_when": "revenue planning",
+                                         "cost": "a different quantity (dollars, not a share); driven by a few heavy buyers; a model such as Pareto/NBD is better for longer horizons (Fader & Hardie, 2001)"}},
           "recommend": {"marketing": {"option": "customer", "why": "The campaign targets people."},
-                        "finance": {"option": "customer", "why": "Report the revenue view alongside, as a different quantity."}}},
+                        "finance": {"option": "repeat_spend", "why": "Planning needs dollars, not a share of customers."}}},
 }
 
 PURPOSES = {"marketing": "measuring re-engagement of new customers", "finance": "revenue planning"}
+FH01 = ("Fader, P. S., & Hardie, B. G. S. (2001). Forecasting repeat sales at CDNOW: A case study. "
+        "*Interfaces, 31*(3, Suppl.), S94-S107. https://doi.org/10.1287/inte.31.3s.94.9683")
+MATERIALITY_NOTE = ("an assumption for this example (about 3% of the rate): the smallest change in the "
+                    "repeat rate a campaign team would act on; replace it with the owner's threshold")
 INVENTORY = [
- {"dimension": "lookback", "question": "Are these customers really new?", "status": "not_evaluable",
-  "reason": "the data start on the cohort's first purchase; earlier purchases (if any) are not in the extract", "direction": "up if some were returning customers"},
+ {"dimension": "lookback", "question": "Are these customers really new?", "status": "not_relevant",
+  "reason": "settled by the data source: the cohort is customers whose first-ever CDNOW purchase was in January to March 1997 (Fader & Hardie, 2001)"},
  {"dimension": "follow_up", "question": "Is every customer followed for the full window?", "status": "tested",
   "reason": "data run to 1998-06-30; the latest first purchase is 1997-03-25, so even 180 days are complete (a longer window raises 'not evaluable')"},
  {"dimension": "competing", "question": "Customers who could no longer buy (moved, closed account)?", "status": "not_evaluable",
@@ -127,9 +137,9 @@ INVENTORY = [
  {"dimension": "validity", "question": "Are zero-amount records sales?", "status": "tested",
   "reason": "80 zero-amount records; handled by the 'which later purchases count' decision"},
  {"dimension": "small_numbers", "question": "Small cells", "status": "not_relevant",
-  "reason": "23,570 customers; weekly cohorts have hundreds each"},
+  "reason": "23,570 customers; weekly acquisition cohorts have 504 to 2,282 customers each"},
 ]
-REFERENCES = []
+REFERENCES = [FH01]
 BASE = {k: v["options"][0] for k, v in FORKS.items()}
 
 
@@ -156,9 +166,9 @@ def compute(d, cfg):
         later |= first_rows & (d.groupby(["cid", "date"]).cumcount() > 0)
     within = (delta <= W) if cfg["boundary"] == "le" else (delta < W)
     hit = (later & within & ok_amt).groupby(d.cid).any().reindex(cust.index)
-    if cfg["unit"] == "revenue":
-        return {"numerator": float(cust.first_total[hit].sum()), "denominator": float(cust.first_total.sum()),
-                "unit": "share of first-order revenue"}
+    if cfg["unit"] == "repeat_spend":
+        spend = d.amount.where(later & within & ok_amt, 0).groupby(d.cid).sum().reindex(cust.index)
+        return {"value": float(spend.mean()), "unit": "dollars per new customer"}
     if cfg["aggregation"] == "weekly_mean":
         wk = cust.d0.dt.isocalendar().week
         rates = hit.groupby(wk).mean()
@@ -174,4 +184,5 @@ if __name__ == "__main__":
     res = run_forks(raw, compute, FORKS, kind=kind, bootstrap=B, resample=rs, seed=1)
     print(report_bundle(raw, compute, FORKS, res, out, "90-day repeat purchase rate of new customers, CDNOW (1997-1998)",
                         materiality=0.01, lang="en", bootstrap=B, resample=rs, seed=1,
-                        purposes=PURPOSES, references=REFERENCES or None, inventory=INVENTORY))
+                        purposes=PURPOSES, references=REFERENCES or None, inventory=INVENTORY,
+                        materiality_note=MATERIALITY_NOTE))

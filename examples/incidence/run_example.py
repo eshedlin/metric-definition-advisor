@@ -82,6 +82,11 @@ FORKS = {
                                    "(approximation; numerator still includes cases among people not covered on 1 July)"},
 }
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rationale import INVENTORY, MATERIALITY_NOTE, PURPOSES, R  # noqa: E402
+for _k, _v in R.items():
+    FORKS[_k].update(_v)
+
 
 def compute(data, cfg):
     people, dx = data
@@ -150,7 +155,8 @@ def main():
         title = {"en": "Incidence 2024 per 1,000 person-years", "he": "היארעות 2024 לאלף שנות אדם"}[a.lang]
         unit = {"en": "per 1,000 PY", "he": "לאלף שנות אדם"}[a.lang]
         print(report_bundle(data, compute, FORKS, res, a.report, title, materiality=0.5 / 1000, lang=a.lang,
-                            scale=1000, unit=unit, bootstrap=a.bootstrap, resample=cluster_resampler("pid")))
+                            scale=1000, unit=unit, bootstrap=a.bootstrap, resample=cluster_resampler("pid"),
+                            purposes=PURPOSES, inventory=INVENTORY, materiality_note=MATERIALITY_NOTE))
     if a.out:
         open(a.out + ".md", "w").write(md + "\n")
         res.to_csv(a.out + ".csv", index=False)

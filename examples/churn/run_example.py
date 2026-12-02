@@ -66,6 +66,11 @@ FORKS = {
 
 DAY = np.timedelta64(1, "D")
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rationale import INVENTORY, MATERIALITY_NOTE, PURPOSES, R  # noqa: E402
+for _k, _v in R.items():
+    FORKS[_k].update(_v)
+
 
 def compute(ev, cfg):
     """Monthly churn for October 2024.
@@ -137,7 +142,8 @@ def main():
     if a.report:
         title = {"en": "Monthly churn, October 2024", "he": "נטישה חודשית, אוקטובר 2024"}[a.lang]
         print(report_bundle(ev, compute, FORKS, res, a.report, title, materiality=0.01, lang=a.lang,
-                            bootstrap=a.bootstrap, resample=cluster_resampler("cid"), seed=0))
+                            bootstrap=a.bootstrap, resample=cluster_resampler("cid"), seed=0,
+                            purposes=PURPOSES, inventory=INVENTORY, materiality_note=MATERIALITY_NOTE))
     if a.out:
         open(a.out + ".md", "w").write(md + "\n")
         res.to_csv(a.out + ".csv", index=False)

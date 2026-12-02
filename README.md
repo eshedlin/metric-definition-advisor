@@ -6,7 +6,7 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 ## What you get
 
-**1. The bottom line.** The number under the definition recommended for your purpose, how much it depends on the definition, and how many decisions really change it.
+**1. The bottom line.** For each purpose, the recommended definition, every way it differs from the reference definition, its number with a CI, and how many decisions really change the result.
 
 **2. The reasoning behind every decision that matters.** The numbers show what each choice costs; they never decide which option is right. For each decision the report shows what every option actually measures, when it is the right choice, what you give up with it, and the recommendation for each purpose with its reasons and the established convention. The rationale is written before the results are computed, so it cannot be fitted to the numbers.
 
@@ -31,7 +31,7 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 **6. The recommended definition**, precise enough to implement, a methods paragraph, and an appendix with every number, CI, the bootstrap details and references.
 
-Reports are written in the user's language (English and Hebrew built in), with every decision phrased as a plain-language question.
+Reports are written in the user's language, with every decision phrased as a plain-language question. The engine's own report text exists in English and Hebrew; the questions, labels and rationale you write are shown as written, so supply them in the report language (the engine warns about any that are missing).
 
 Works for any field: epidemiology and health services (incidence, prevalence, mortality, length of stay, adherence, persistence, readmission, screening, test positivity, survival), business (churn, retention, conversion, engagement, ARPU), education and survey research. Without data, it works in planning mode: expected directions, the formulas that set the size, and code ready for when the data arrive.
 
@@ -45,9 +45,9 @@ references/sensitivity-pattern.md how to quantify forks on real data
 references/output-template.md    decision report structure
 scripts/fork_engine.py           engine: sensitivity, bootstrap, decision report, forest plot, decision tree
 tests/                           pytest suite, incl. hand-computed known answers
-examples/incidence/              washout, lookback, case confirmation
-examples/churn/                  inactivity threshold, "active" definition, returners
-examples/readmission/            transfers, competing death, censoring, grain (CLI on any admissions file)
+examples/incidence/              washout, lookback, case confirmation (synthetic)
+examples/churn/                  inactivity threshold, churn month, returners (synthetic)
+examples/readmission/            transfers, competing death, censoring, grain (synthetic; CLI on any admissions file)
 examples/repeat_purchase/        real data (CDNOW): repeat purchase rate, rationale, inventory, two purposes
 ```
 
@@ -73,14 +73,27 @@ Then ask, for example: *"I have a dispensing file. How should I define adherence
 import sys; sys.path.insert(0, "path/to/metric-definition-advisor/scripts")
 from fork_engine import run_forks, report_bundle, cluster_resampler
 
-FORKS = {
-    "threshold_days": {"options": [60, 30, 90],
-                       "question": "After how many days without activity is a customer churned?",
-                       "labels": {60: "60 days", 30: "30 days", 90: "90 days"}},
-    "include_new":    {"options": [False, True],
-                       "question": "Do customers who joined this month count?",
-                       "labels": {False: "no", True: "yes"}},
+PURPOSES = {"retention": "triggering retention action", "reporting": "monthly management reporting"}
+FORKS = {   # first option of each fork = the reference definition (a comparison point, not a recommendation)
+    "threshold_days": {
+        "options": [60, 30, 90], "dimension": "window",
+        "question": "After how many days without activity is a customer churned?",
+        "labels": {60: "60 days", 30: "30 days", 90: "90 days"},
+        # written BEFORE computing anything:
+        "rationale": {60: {"measures": "customers silent for two months", "use_when": "most return within weeks",
+                           "cost": "seasonal customers count as churned"},
+                      30: {"measures": "customers silent for a month", "use_when": "early warning",
+                           "cost": "many false churners"},
+                      90: {"measures": "customers silent for a quarter", "use_when": "reporting real losses",
+                           "cost": "churn is known later"}},
+        "recommend": {"retention": {"option": 60, "why": "Early enough to act, fewer false alarms than 30."},
+                      "reporting": {"option": 90, "why": "A loss should be real before it is reported."}}},
+    # ... one entry per decision, each with a dimension, rationale and recommendation
 }
+INVENTORY = [   # every framework dimension with no tested fork
+    {"dimension": "competing", "question": "Accounts closed by the company?", "status": "not_evaluable",
+     "reason": "no closure reason in the logs", "direction": "up"},
+]
 
 def compute(data, cfg):
     ...  # your metric under one definition
@@ -88,8 +101,10 @@ def compute(data, cfg):
 
 rs = cluster_resampler("customer_id")      # or row_resampler() when rows are independent
 res = run_forks(data, compute, FORKS, bootstrap=1000, resample=rs, seed=1)
-report_bundle(data, compute, FORKS, res, "out/", "Monthly churn", materiality=0.01,
-              lang="en", bootstrap=1000, resample=rs, seed=1)
+out = report_bundle(data, compute, FORKS, res, "out/", "Monthly churn", materiality=0.01,
+                    materiality_note="the month-to-month change the retention team acts on",
+                    purposes=PURPOSES, inventory=INVENTORY, lang="en", bootstrap=1000, resample=rs, seed=1)
+print(out["warnings"])   # missing dimensions, recommendations, translations
 # out/report.md  out/forest.png  out/tree.png  out/full_table.md
 ```
 
@@ -102,6 +117,8 @@ python examples/churn/run_example.py --bootstrap 100 --report out_churn --lang h
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
 python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status \
     --planned-col planned --death-col death_date --bootstrap 100 --materiality 1 --report out_readm   # ~8 min
+pip install lifetimes   # ships the CDNOW data
+python examples/repeat_purchase/run_example.py 1000 out_repeat                         # ~10 min
 ```
 
 ## Principles
@@ -110,14 +127,14 @@ python examples/readmission/readmission_sensitivity.py adm.csv --status-col disc
 - Never hide a denominator change.
 - Competing events and incomplete follow-up are not "no event".
 - Grain first.
-- Pre-specify the baseline definition; do not choose the definition that gives the nicest number.
+- Fix the reference definition and write the rationale before computing; never choose the definition that gives the nicest number.
 
 ## Limitations
 
 - Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data.
 - Sensitivity shows how much a number moves under each definition, not which definition is closer to the truth. That needs validation evidence or design logic, which the skill asks for explicitly.
 - The catalog is a checklist, not a standard. Conventions differ by country, data source and guideline version; verify against the current source you need to match.
-- Example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
+- Except for the CDNOW example, example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
 
 ## Contributing
 

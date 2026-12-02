@@ -41,3 +41,12 @@ def test_readmission_example_runs(tmp_path):
               "--planned-col", "planned", "--death-col", "death_date")
     assert "BASELINE" in out and "unit = patient" in out and "unit differs from baseline" in out
     assert "| post_discharge_death = exclude |" in out
+
+
+@pytest.mark.parametrize("script", ["examples/incidence/run_example.py", "examples/churn/run_example.py"])
+def test_examples_follow_the_complete_pattern(script, tmp_path):
+    """Every example has rationale, recommendations and an inventory: no warnings, no missing rationale."""
+    out = run(script, "--report", str(tmp_path))
+    assert "'warnings': []" in out
+    md = open(tmp_path / "report.md", encoding="utf-8").read()
+    assert "Missing: no rationale" not in md and "differs from the reference in" in md

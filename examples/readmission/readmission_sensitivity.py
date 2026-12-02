@@ -161,7 +161,7 @@ INVENTORY = [
     {"dimension": "aggregation", "question": {"en": "Risk adjustment?", "he": "התאמה לסיכון?"},
      "status": "not_tested", "reason": "needed before comparing hospitals; not part of this crude rate", "direction": ""},
     {"dimension": "attribution", "question": {"en": "Which hospital is credited with the readmission?", "he": "לאיזה בית חולים נזקפת החזרה?"},
-     "status": "not_relevant", "reason": "single population, no comparison between hospitals in this example"},
+     "status": "not_evaluable", "reason": "the synthetic file has no hospital identifier; before comparing hospitals, credit a readmission to the discharging hospital (Horwitz et al., 2014)", "direction": ""},
     {"dimension": "vintage", "question": {"en": "Late-arriving records?", "he": "רשומות שמגיעות באיחור?"},
      "status": "not_relevant", "reason": "synthetic, closed data"},
     {"dimension": "coding_change", "question": {"en": "Coding changes over time?", "he": "שינויי קידוד לאורך זמן?"},
@@ -402,7 +402,10 @@ def parse_args(argv=None):
                    help="Also run the full grid over these forks (keep to 2-4)")
     p.add_argument("--bootstrap", type=int, default=0, help="Cluster bootstrap resamples by patient")
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--materiality", type=float, help="Change (in percentage points) that matters")
+    p.add_argument("--materiality", type=float, default=1.0,
+                   help="Change (in percentage points) that matters (default 1)")
+    p.add_argument("--materiality-note", default=None,
+                   help="Why the materiality has this size (printed in the report)")
     p.add_argument("--out", help="Prefix for output files (.csv and .md)")
     p.add_argument("--report", help="Folder for the decision report, forest plot and decision tree")
     p.add_argument("--lang", default="en", choices=["en", "he"], help="Language of the decision report")
@@ -481,7 +484,11 @@ def main(argv=None):
         print(report_bundle(df, c, forks, res, args.report, title, materiality=mat, lang=args.lang,
                             not_checkable=nc or None, bootstrap=args.bootstrap,
                             resample=cluster_resampler("pid"), seed=args.seed,
-                            purposes=PURPOSES, references=REFERENCES, inventory=INVENTORY))
+                            purposes=PURPOSES, references=REFERENCES, inventory=INVENTORY,
+                            materiality_note=args.materiality_note or (
+                                "the default of this example, an assumption: hospital-wide risk-standardized rates "
+                                "ranged from 11.6% to 21.9% (Horwitz et al., 2014), so 1 pp is a small part of the "
+                                "real spread between hospitals" if args.materiality == 1.0 else None)))
     if args.out:
         res.to_csv(args.out + ".csv", index=False)
         with open(args.out + ".md", "w", encoding="utf-8") as f:

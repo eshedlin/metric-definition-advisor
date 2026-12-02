@@ -8,13 +8,13 @@ Before any fork, report for the fields each fork depends on: missingness, invali
 ## 2. Declare the forks
 ```python
 FORKS = {
-    "washout_years": {"options": [2, 0, 1, 5],      # first option = baseline
+    "washout_years": {"options": [2, 0, 1, 5],      # first option = reference
                       "description": "Years without a diagnosis before a case counts as new"},
     "case_def":      {"options": ["1dx", "2dx"],
                       "description": "One record vs confirmed by a second within 365 days"},
 }
 ```
-The baseline is the definition you would recommend before seeing results (pre-specify it). Never pick the baseline after looking at which option gives the preferred number.
+The first option of every fork forms the **reference definition** (called the baseline in the code and the full table): a comparison point fixed in advance, usually the convention or benchmark definition. It is not a recommendation: recommendations are recorded per purpose in `recommend` and can differ from the reference. Never choose the reference, or any option, after seeing which gives the preferred number.
 
 Give every fork a plain-language question and option labels; the decision report, the forest plot and the tree show these instead of the identifiers. Either a string or one text per language:
 ```python
@@ -38,7 +38,7 @@ Before running anything, also record the rationale on the forks that could matte
                        "risk": {"option": "first_admission", "why": "Independent observations, patient-level risk."}},
          "convention": "Hospital-wide measures count per index admission (Horwitz et al., 2014)."},
 ```
-Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`.
+Give a recommendation for **every** fork and every purpose (the report lists forks left without one, and uses the reference for them). Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`; labels can also be `{option: {"en": ..., "he": ...}}`. The report's own words are translated; your text fields are shown as written, so supply them in the report language (`report_bundle` warns about fields with no text in that language).
 
 Tag each fork with its framework dimension (`"dimension": "event"`; optionally `"status": "approximated"` with a `"status_note"`), and list everything not tested as an inventory:
 ```python
@@ -62,7 +62,7 @@ Rules:
 - Every fork in `cfg` must actually change the computation; a no-op fork is a bug.
 - Keep exclusion counts as extra keys: they explain *why* the denominator moved.
 - When a configuration cannot be computed validly (e.g. a window running past the data end), `raise NotEvaluable("reason")`. The scenario is reported as not evaluable and the run continues. If the baseline itself is not evaluable, the run stops.
-- If any option changes the unit of the metric (per admission vs per patient, customers vs revenue), return `"unit": "..."` in **every** scenario. Scenarios whose unit differs from the baseline are shown but not compared (no delta).
+- **Choosing `kind` and `unit`.** Pick the `kind` of the reference definition (a share of units: `proportion`; events per person-time: `rate`; a ratio of totals such as revenue per user: `ratio`). If any option changes the type of quantity (per admission vs per patient; customers vs dollars; a share of the starting headcount vs leavers per average headcount, which is events per person-time and can exceed 1), return `"unit": "..."` in **every** scenario with a different unit for those options. They are shown as different quantities, never compared with the reference. An option that is the same quantity computed differently (e.g. an average of subgroup rates) may return `{"value": x}` with the same unit; its CI then comes only from the bootstrap.
 - Do not return keys that the engine uses itself (`note`, `estimate`, `delta_*`, ...); the engine rejects them. A scenario identical to the baseline is flagged as a possible unimplemented fork.
 
 ## 4. Run
@@ -91,14 +91,16 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 ```python
 from fork_engine import report_bundle
 paths = report_bundle(data, compute, FORKS, res, "out/", "Incidence 2024", materiality=0.5/1000,
+                      materiality_note="half the gap between the regions being compared",
                       lang="he", scale=1000, unit="לאלף שנות אדם",
-                      not_checkable=["Date of diagnosis vs date of recording"],
+                      purposes=PURPOSES, references=REFERENCES, inventory=INVENTORY,
                       bootstrap=1000, resample=cluster_resampler("pid"), seed=1)
+print(paths["warnings"])   # resolve or state each one
 ```
-Writes `report.md` (bottom line, decisions grouped and sorted, what cannot be checked, tree), `forest.png`, `tree.png` and `full_table.md` (appendix). The pieces are also available separately: `ranked_decisions`, `decision_report`, `forest_plot`, `decision_tree`, `tree_markdown`, `tree_plot`.
+Writes `report.md`, `forest.png`, `tree.png` and `full_table.md` (appendix); `references/output-template.md` lists what the report contains and what you add. The pieces are also available separately: `ranked_decisions`, `decision_report`, `forest_plot`, `decision_tree`, `tree_markdown`, `tree_plot`, `recommended_config`, `estimate_config`. Decisions the data cannot check go in the inventory with `"status": "not_evaluable"` (the older `not_checkable=[...]` list still works but has no reason or direction).
 
-- **Sorting**: by group (changes the result > unresolved > not assessed > does not change it > different quantity > not computable), then by the size of the change regardless of sign.
-- **Decision tree**: all combinations of the decisions that change the result or are unresolved (up to `tree_forks`, default 3), computed jointly so interactions show. If fewer decisions matter, the largest remaining ones are added and labelled, so dependencies can still be seen. The order of the decisions is chosen to give the most compact tree; a decision that makes no difference given the earlier ones on a path is shown as "not relevant on this path". Decisions not in the tree stay at baseline. Cost: one `compute` per combination per bootstrap replicate.
+- **Groups and sorting**: changes the result (material) > unresolved (CI crosses ±m) > possibly important (point change ≥ m, no CI) > compared without a materiality > does not change it > point change below m (no CI) > different quantity > could not be computed; within a group by the size of the change regardless of sign.
+- **Decision tree**: all combinations of the decisions that change the result or are unresolved (up to `tree_forks`, default 3), computed jointly so interactions show. If fewer decisions matter, the largest remaining ones are added and labelled, so dependencies can still be seen. The order of the decisions is chosen to give the most compact tree; a decision that makes no difference given the earlier ones on a path is shown as "not relevant on this path". Decisions not in the tree stay at the reference; when a purpose's recommendation also changes decisions outside the tree, its highlighted leaf is labelled as the closest path, with the value of the full recommended definition. Cost: one `compute` per combination per bootstrap replicate.
 - Hebrew text in the images is shaped for right-to-left reading; install `python-bidi` for full bidirectional support.
 
 ## 5. Interpret
@@ -109,7 +111,7 @@ Writes `report.md` (bottom line, decisions grouped and sorted, what cannot be ch
   `cluster_resampler` accepts a DataFrame or a tuple of DataFrames sharing the id column; ids are drawn from the first table (`anchor_table=0`, the population), each drawn copy gets a new id, and rows come back ordered by new id. Sort inside `compute` if order matters. Every scenario is computed on the same resamples, so `delta_ci_low/high` are paired CIs for the change vs baseline: the right interval for "does this fork matter?". Cost is bootstrap × scenarios runs of `compute`.
 
 ## 6. Planning mode (no data)
-Fill the same fork table with expected direction and the formula from framework §3 that sets the magnitude, and deliver `FORKS` + a `compute` skeleton so the analysis runs unchanged once data arrive.
+Fill the same fork table (with rationale and recommendations) with expected direction and the formula from framework §3 that sets the magnitude, follow the planning-mode sections in `references/output-template.md`, and deliver `FORKS` + a `compute` skeleton so the analysis runs unchanged once data arrive.
 
 ## 7. When the purpose is comparison
 If the metric exists to compare providers, regions, groups or years, the overall estimate is the wrong quantity to stress-test: a fork that shifts every unit equally does not change the comparison, and a fork that acts differently across units can reverse a ranking with almost no change in the overall rate. Make the contrast the output:
