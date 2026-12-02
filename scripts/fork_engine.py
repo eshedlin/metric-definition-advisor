@@ -663,7 +663,9 @@ _TXT = {
         "m_basis": "basis", "m_nobasis": "basis not stated",
         "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
         "decided": "decided", "near_m": "near the threshold", "approx": "approximated", "rec_in_card": "each has a recommendation in its card", "rec_in_card1": "it has a recommendation in its card",
-        "rec_arrow": "recommended", "zoom": "zoomed to ±3 × materiality", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
+        "rec_arrow": "recommended", "zoom": "zoomed to ±3 × materiality",
+        "tree_sub": "How the decisions that matter combine: each path ends in the result of that full definition; coloured paths are the ones recommended for each purpose.",
+        "forest_sub": "How much each alternative moves the result vs the reference, with its 95% CI. Sorted by group, then by size.", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
         "alt_diff": "Alternatives that measure a different quantity, not compared", "others_ref": "other decisions at the reference",
         "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
         "boot": "percentile bootstrap, {b} resamples, paired across scenarios", "clusters": "{k} clusters",
@@ -714,7 +716,9 @@ _TXT = {
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
         "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
         "decided": "הוחלט", "near_m": "קרוב לסף", "approx": "בקירוב", "rec_in_card": "לכל אחת יש המלצה בכרטיס שלה", "rec_in_card1": "יש לה המלצה בכרטיס שלה",
-        "rec_arrow": "מומלץ", "zoom": "מוגדל ל-±3 × סף המהותיות", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
+        "rec_arrow": "מומלץ", "zoom": "מוגדל ל-±3 × סף המהותיות",
+        "tree_sub": "איך ההחלטות שמשנות את התוצאה מצטרפות: כל מסלול מסתיים בתוצאה של ההגדרה המלאה; המסלולים הצבעוניים הם המומלצים לכל מטרה.",
+        "forest_sub": "כמה כל חלופה מזיזה את התוצאה לעומת הייחוס, עם רווח סמך 95%. ממוין לפי קבוצה ואז לפי גודל.", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
         "alt_diff": "חלופות שמודדות מדד אחר, לא מושוות", "others_ref": "שאר ההחלטות לפי הייחוס",
         "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
         "boot": "bootstrap אחוזוני, {b} דגימות, מזווגות בין התרחישים", "clusters": "{k} אשכולות",
@@ -1569,85 +1573,140 @@ def _rtl(s: str) -> str:
         return "".join(out)
 
 
+# Chart colours: a validated categorical palette for identity, neutral greys for structure,
+# text in text inks (never the series colour).
+_C = {"blue": "#257de0", "orange": "#f47230", "aqua": "#00b894", "violet": "#6a4ce2",
+      "grey": "#9c9c9c", "grey_dark": "#5f5e5a", "text": "#191919", "text2": "#666666",
+      "grid": "#e6e6e6", "band": "#eef3fb", "surface": "#ffffff"}
+
+
+def _tint(hex_, a=0.16):
+    """A light tint of a series colour, for a fill behind text in text ink."""
+    r, g, b = (int(hex_[i:i + 2], 16) for i in (1, 3, 5))
+    return "#{:02x}{:02x}{:02x}".format(*(round(255 - (255 - c) * a) for c in (r, g, b)))
+
+
+def _style_axes(a_):
+    for sp in ("top", "right", "left"):
+        a_.spines[sp].set_visible(False)
+    a_.spines["bottom"].set_color(_C["grid"])
+    a_.tick_params(colors=_C["text2"], length=0, labelsize=8.5)
+    a_.grid(axis="x", color=_C["grid"], lw=0.8)
+    a_.set_axisbelow(True)
+
+
 def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | None = None,
-                lang: str = "en", scale: float | None = None, unit: str = "", max_rows: int = 15) -> str:
-    """PNG of every alternative's change vs baseline with its paired CI, sorted like the
-    report (decisions that matter on top), with the ±materiality band. Needs matplotlib."""
+                lang: str = "en", scale: float | None = None, unit: str = "", max_rows: int = 15,
+                title: str | None = None) -> str:
+    """PNG of every alternative's change vs the reference with its paired CI, sorted like the
+    report (decisions that matter on top), with the ±materiality band and each change
+    labelled. Needs matplotlib."""
     _LANG[0] = lang
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
 
     kind = res.attrs.get("kind", "proportion")
     pct = kind == "proportion" or unit == "%"
     s = 100 if pct else (scale or 1.0)
     T = _TXT[lang]
+    rtl = lang == "he"
     few = bool(res.attrs.get("few_clusters"))
     rk = ranked_decisions(res, forks, materiality)
-    rk = rk[rk.delta_abs.notna()].head(max_rows).iloc[::-1]
-    colors = {"material": "#ec4647", "indeterminate": "#f2a600", "point_only": "#f2a600", "negligible": "#888780",
-              "point_small": "#888780", "no_threshold": "#5f5e5a"}
+    rk = rk[rk.delta_abs.notna()].head(max_rows).iloc[::-1].reset_index(drop=True)
+    colors = {"material": _C["blue"], "indeterminate": _C["orange"], "point_only": _C["orange"],
+              "negligible": _C["grey"], "point_small": _C["grey"], "no_threshold": _C["grey_dark"]}
     lo_all = [v * s for v in list(rk.delta_abs) + ([] if few else list(rk.get("delta_ci_low", []))) if not _isnan(v)]
     hi_all = [v * s for v in list(rk.delta_abs) + ([] if few else list(rk.get("delta_ci_high", []))) if not _isnan(v)]
     extent = max([abs(v) for v in lo_all + hi_all] + [0])
     m_s = materiality * s if materiality is not None else None
     zoom = m_s is not None and extent > 8 * m_s       # the ±m band would be a sliver: add a zoomed panel
-    h_fig = 0.55 * len(rk) + 1.6
+    h_fig = 0.6 * len(rk) + 2.2
     if zoom:
-        fig, (ax, az) = plt.subplots(1, 2, figsize=(10, h_fig), dpi=150, sharey=True,
-                                     gridspec_kw={"width_ratios": [2.4, 1]})
+        fig, (ax, az) = plt.subplots(1, 2, figsize=(11, h_fig), dpi=150, sharey=True,
+                                     gridspec_kw={"width_ratios": [2.4, 1], "wspace": 0.08})
         axes = [ax, az]
     else:
-        fig, ax = plt.subplots(figsize=(8, h_fig), dpi=150)
+        fig, ax = plt.subplots(figsize=(9, h_fig), dpi=150)
         axes = [ax]
+    fig.patch.set_facecolor(_C["surface"])
     for a_ in axes:
+        _style_axes(a_)
         if m_s is not None:
-            a_.axvspan(-m_s, m_s, color="#fbe9c6", zorder=0)
-        a_.axvline(0, color="#b4b2a9", lw=1, zorder=1)
-        for i, (_, r) in enumerate(rk.iterrows()):
-            c = colors.get(r.group, "#888780")
+            a_.axvspan(-m_s, m_s, color=_C["band"], zorder=0, lw=0)
+        a_.axvline(0, color=_C["grey_dark"], lw=1, zorder=1)
+        for i, r in rk.iterrows():
+            c = colors.get(r.group, _C["grey"])
             if not few and not _isnan(r.get("delta_ci_low")):
-                a_.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2, zorder=2)
-            near = not few and _near_nd(r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, pct, s / (100 if pct else 1)) is not None
-            a_.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3,
-                    mfc="white" if near else c, mew=1.8)
-        for sp in ("top", "right"):
-            a_.spines[sp].set_visible(False)
+                a_.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2.2,
+                        solid_capstyle="round", zorder=2)
+            near = not few and _near_nd(r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, pct,
+                                        s / (100 if pct else 1)) is not None
+            a_.plot(r.delta_abs * s, i, "o", color=c, ms=8, zorder=3, mfc=_C["surface"] if near else c,
+                    mew=2, mec=c)
+    # direct value labels on the main panel, beside each point, in text ink
+    span = (max(hi_all + [0]) - min(lo_all + [0])) or 1
+    for i, r in rk.iterrows():
+        hi_ = r.delta_ci_high * s if (not few and not _isnan(r.get("delta_ci_high"))) else r.delta_abs * s
+        lo_ = r.delta_ci_low * s if (not few and not _isnan(r.get("delta_ci_low"))) else r.delta_abs * s
+        right = r.delta_abs >= 0
+        x = (hi_ if right else lo_) + (0.02 if right else -0.02) * span
+        ax.text(x, i, _dnum(r.delta_abs, s / (100 if pct else 1), pct), fontsize=8,
+                color=_C["text"] if r.group == "material" else _C["text2"],
+                fontweight="bold" if r.group == "material" else "normal",
+                ha="left" if right else "right", va="center", zorder=4)
+    pad = 0.22 * span                  # room for the value labels
+    ax.set_xlim(min(lo_all + [0]) - pad, max(hi_all + [0]) + pad)
     xl = T["change_ref"] + (f" ({T['pp']})" if pct else (f" ({unit})" if unit else ""))
-    ax.set_xlabel(_rtl(xl))
+    ax.set_xlabel(_rtl(xl), color=_C["text2"], fontsize=9)
     if zoom:
         az.set_xlim(-3 * m_s, 3 * m_s)
-        az.set_xlabel(_rtl(xl) + "\n" + _rtl(T["zoom"]))
-        for i, (_, r) in enumerate(rk.iterrows()):
+        az.set_xlabel(_rtl(T["zoom"]), color=_C["text2"], fontsize=9)
+        az.tick_params(axis="y", left=False)
+        for i, r in rk.iterrows():
             v = r.delta_abs * s
             if abs(v) > 3 * m_s:       # off-scale in the zoom: arrow at the edge
-                az.plot(2.7 * m_s * np.sign(v), i, ">" if v > 0 else "<", color=colors.get(r.group, "#888780"),
+                az.plot(2.7 * m_s * np.sign(v), i, ">" if v > 0 else "<", color=colors.get(r.group, _C["grey"]),
                         ms=8, zorder=4)
-        az.tick_params(axis="y", left=False)
     ax.set_yticks(range(len(rk)))
-    ax.set_yticklabels([_rtl(_qa(q, a) + (f" ({T['approx']})" if _mark_approx(forks, f_, a, T) else ""))
-                        for q, a, f_ in zip(rk.question, rk.alternative, rk.fork)], fontsize=8)
-    from matplotlib.lines import Line2D
-    from matplotlib.patches import Patch
+    import textwrap
+    ax.set_yticklabels(["\n".join(_rtl(x) for x in textwrap.wrap(
+                            f"{q} \u2192 {a}" + (f" ({T['approx']})" if _mark_approx(forks, f_, a, T) else ""), 46))
+                        for q, a, f_ in zip(rk.question, rk.alternative, rk.fork)], fontsize=8.5, color=_C["text"])
+    ax.set_ylim(-0.7, len(rk) - 0.3)
     lg = T["lg"]
     present = set(rk.group)
-    spec = [({"material"}, "#ec4647", "o", lg[0]), ({"indeterminate", "point_only"}, "#f2a600", "s", lg[1]),
-            ({"negligible", "point_small"}, "#888780", "s", lg[2]), ({"no_threshold"}, "#5f5e5a", "s", T["change"])]
-    h = [Line2D([], [], color=c, marker=mk, lw=2, label=_rtl(lb)) for gs, c, mk, lb in spec if gs & present]
+    spec = [({"material"}, _C["blue"], lg[0]), ({"indeterminate", "point_only"}, _C["orange"], lg[1]),
+            ({"negligible", "point_small"}, _C["grey"], lg[2]), ({"no_threshold"}, _C["grey_dark"], T["change"])]
+    h = [Line2D([], [], color=c, marker="o", lw=2.2, ms=7, label=_rtl(lb)) for gs, c, lb in spec if gs & present]
     if materiality is not None:
-        h.append(Patch(color="#fbe9c6", label=_rtl(lg[3])))
+        h.append(Patch(color=_C["band"], label=_rtl(f"±{T['m']} ({_dnum(materiality, s / (100 if pct else 1), pct).lstrip('+')})")))
         if not few and any(_near_nd(r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, pct) is not None
                            for _, r in rk.iterrows()):
-            h.append(Line2D([], [], color="#5f5e5a", marker="s", mfc="white", lw=0, label=_rtl(T["near_m"])))
-    fig.legend(handles=h, fontsize=7.5, loc="upper center", ncol=len(h), frameon=False)
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    fig.savefig(path)
+            h.append(Line2D([], [], color=_C["grey"], marker="o", mfc=_C["surface"], mew=2, lw=0, label=_rtl(T["near_m"])))
+    top = 1 - 0.95 / h_fig
+    if title:
+        fig.text(0.99 if rtl else 0.01, 1 - 0.18 / h_fig, _rtl(title), fontsize=12, fontweight="bold",
+                 color=_C["text"], ha="right" if rtl else "left", va="top")
+        fig.text(0.99 if rtl else 0.01, 1 - 0.48 / h_fig, _rtl(T["forest_sub"]), fontsize=9, color=_C["text2"],
+                 ha="right" if rtl else "left", va="top")
+    fig.legend(handles=h, fontsize=8, loc="lower center", ncol=len(h), frameon=False,
+               bbox_to_anchor=(0.5, 0.0), labelcolor=_C["text2"])
+    fig.tight_layout(rect=(0, 0.35 / h_fig, 1, top if title else 1 - 0.1 / h_fig))
+    fig.canvas.draw()                  # make room for the longest label (tight_layout may not with two panels)
+    rend = fig.canvas.get_renderer()
+    w_lab = max((t.get_window_extent(rend).width for t in ax.get_yticklabels()), default=0) / fig.dpi
+    left = min(0.55, (w_lab + 0.25) / fig.get_figwidth())
+    fig.subplots_adjust(left=max(fig.subplotpars.left, left))
+    fig.savefig(path, facecolor=_C["surface"])
     plt.close(fig)
     return path
 
 
 def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float = 1.0, unit: str = "",
-              kind: str = "proportion", materiality: float | None = None) -> str:
+              kind: str = "proportion", materiality: float | None = None, title: str | None = None) -> str:
     """PNG of a decision_tree(): decisions as nodes, options on the branches (in decision
     order, never sorted by value), results at the leaves. The path recommended for each
     purpose is drawn in its own colour; the reference definition is outlined in gray and
@@ -1667,7 +1726,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     base = tree["base"]
     root = tree["root"]
     hl = [(h[0], h[1], col, h[2] if len(h) > 2 else [])
-          for h, col in zip(tree.get("highlights", []), ["#257de0", "#f47230", "#00b894", "#8e44ad"])]
+          for h, col in zip(tree.get("highlights", []), [_C["blue"], _C["orange"], _C["aqua"], "#f2a600"])]
     rtl = lang == "he"
     sx = -2.1 if rtl else 2.1          # horizontal space per decision level (room for labels)
     items, edges, nodes = [], [], []
@@ -1691,7 +1750,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     lay(root, 0)
     n_leaf = max(1, y[0])
     depth_max = max(d for d, _, _ in items)
-    fig, ax = plt.subplots(figsize=(5.0 * (depth_max + 1) + 3.0, 0.62 * n_leaf + 2.6), dpi=150)
+    fig, ax = plt.subplots(figsize=(5.0 * (depth_max + 1) + 3.0, 0.72 * n_leaf + 2.6 + (1.3 if title else 0)), dpi=150)
 
     def colours(n):
         return [col for _, cfg, col, _o in hl if any(_matches(lf, cfg) for lf in _leaf_nodes(n))]
@@ -1704,14 +1763,14 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
                 ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0 + off, y0 + off, y1 + off, y1 + off],
                         color=col, lw=2.2, zorder=2)
         else:
-            ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color="#b4b2a9",
+            ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color="#d6d6d6",
                     lw=1, zorder=1)
-        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 16)), fontsize=9.5,
-                ha="right" if rtl else "left", va="bottom", color="#444441", zorder=4)
+        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 17)), fontsize=9.5,
+                ha="right" if rtl else "left", va="bottom", color=_C["text2"], zorder=4)
     for d, yy, n in nodes:
         lines = textwrap.wrap(_question(forks, n["fork"]), 22)
         ax.text(sx * d, yy, "\n".join(_rtl(x) for x in lines), fontsize=10, ha="center", va="center",
-                bbox=dict(boxstyle="round,pad=0.3", fc="#f1efe8", ec="#b4b2a9", lw=0.5), zorder=3)
+                color=_C["text"], bbox=dict(boxstyle="round,pad=0.4", fc="#f5f5f5", ec="#d6d6d6", lw=0.8), zorder=3)
     for d, yy, n in items:
         e, lo, hi, u = n["leaf"]
         other = u and u != tree.get("base_unit")
@@ -1723,8 +1782,8 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
             ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=12, ha="center", va="center", color="none",
                     bbox=dict(boxstyle="round,pad=0.55", fc="none", ec="#5f5e5a", lw=1.2, ls="--"), zorder=2)
         ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=12, ha="center", va="center",
-                fontweight="bold" if cols else "normal", color=cols[0] if cols else "#2c2c2a",
-                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=ec, lw=1.6 if (cols or is_ref) else 0.8,
+                fontweight="bold" if cols else "normal", color=_C["text"],
+                bbox=dict(boxstyle="round,pad=0.3", fc=(_tint(cols[0]) if cols else "white"), ec=ec, lw=1.6 if (cols or is_ref) else 0.8,
                           ls="--" if (is_ref and not cols) else "-"))
         side = []                      # text beside the leaf: reference, and the full recommended value
         for lab_h, cfg_h, col_h, off_h in hl:
@@ -1738,7 +1797,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
             side.append((T["ref_mark"], "#5f5e5a"))
         for k_s, (txt, col_s) in enumerate(side):
             ax.text(sx * (depth_max + 0.9) + (-0.42 if rtl else 0.42), yy + (k_s - (len(side) - 1) / 2) * 0.32,
-                    _rtl(txt), fontsize=9.5, color=col_s, ha="left" if not rtl else "right", va="center")
+                    _rtl(txt), fontsize=9.5, color=_C["text2"], ha="left" if not rtl else "right", va="center")
         ax.plot([sx * d, sx * (depth_max + 0.6)], [yy, yy], color="#d3d1c7", lw=0.6, ls=":", zorder=0)
     ax.set_xlim(sorted([sx * -0.6, sx * (depth_max + 2.1)]))
     ax.set_ylim(n_leaf - 0.4, -0.8)
@@ -1747,7 +1806,18 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
                       label=_rtl(f"{T['path_rec']} {lab}" + (f" ({T['off_tree']})" if off else "")))
                for lab, _, col, off in hl]
     handles.append(Line2D([], [], color="#5f5e5a", lw=1.2, ls="--", label=_rtl(T["ref_mark"])))
-    fig.legend(handles=handles, fontsize=11, loc="upper center", ncol=min(len(handles), 2), frameon=False)
+    H = fig.get_figheight()
+    y_leg = 1 - 0.15 / H
+    if title:
+        fig.text(0.99 if rtl else 0.01, 1 - 0.15 / H, _rtl(title), fontsize=14, fontweight="bold", color=_C["text"],
+                 ha="right" if rtl else "left", va="top")
+        fig.text(0.99 if rtl else 0.01, 1 - 0.5 / H, _rtl(T["tree_sub"]), fontsize=10.5, color=_C["text2"],
+                 ha="right" if rtl else "left", va="top")
+        y_leg = 1 - 0.85 / H
+    ncol = min(len(handles), 2)
+    fig.legend(handles=handles, fontsize=10.5, loc="upper right" if rtl else "upper left", ncol=ncol, frameon=False,
+               bbox_to_anchor=(0.99 if rtl else 0.005, y_leg), labelcolor=_C["text2"])
+    top_used = (1 - y_leg) * H + 0.32 * ((len(handles) + ncol - 1) // ncol) + 0.15
     notes = []
     irr_where = []
     order_ = tree.get("forks", [])
@@ -1774,10 +1844,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         notes.append(T["tree_note"])
     if notes:
         notes = ["\n".join(_rtl(x) for x in textwrap.wrap(nt, 140)) for nt in notes]
-        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=11, color="#5f5e5a",
+        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=11, color=_C["text2"],
                  ha="right" if rtl else "left", va="bottom")
     n_lines = sum(nt.count("\n") + 1 for nt in notes)
-    fig.tight_layout(rect=(0, min(0.45, 0.045 * n_lines), 1, 0.9))
+    fig.tight_layout(rect=(0, min(0.45, 0.045 * n_lines), 1, 1 - top_used / H))
     fig.savefig(path)
     plt.close(fig)
     return path
@@ -1894,8 +1964,9 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
     tree["recommended"] = recommended
     have_plots = True
     try:
-        forest_plot(res, forks, paths["forest"], materiality, lang=lang, scale=scale, unit=unit)
-        tree_plot(tree, forks, paths["tree"], lang=lang, scale=scale, unit=unit, kind=kind, materiality=materiality)
+        forest_plot(res, forks, paths["forest"], materiality, lang=lang, scale=scale, unit=unit, title=title)
+        tree_plot(tree, forks, paths["tree"], lang=lang, scale=scale, unit=unit, kind=kind, materiality=materiality,
+                  title=title)
     except ImportError:
         have_plots = False
         paths.pop("forest"), paths.pop("tree")
