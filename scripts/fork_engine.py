@@ -986,6 +986,21 @@ def _dci(d, lo, hi, scale, pct, T, nd=None):
     return out
 
 
+def _near_nd(lo, hi, m, pct):
+    """If a CI bound lies within 10% of the materiality m (the class could flip with more
+    resamples), the decimals needed to tell that bound from m (2 to 4, pp); else None."""
+    if m is None or _isnan(lo) or _isnan(hi):
+        return None
+    b = min((lo, hi), key=lambda v: abs(abs(v) - m))
+    if abs(abs(b) - m) >= 0.1 * m:
+        return None
+    f = 100 if pct else 1
+    for nd in (2, 3, 4):
+        if round(abs(b) * f, nd) != round(m * f, nd):
+            return nd
+    return 4
+
+
 def _plain(x, pct=False, ref=None):
     """A value in another unit, unscaled, with four significant digits of ref (the estimate)
     so an estimate and its CI bounds share the format. pct=True (the unit says "%") shows a
@@ -1190,8 +1205,11 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                             est = _other_unit(r.estimate, u)
                         d = T["diff_q"]
                     else:
-                        d = _dci(r.delta_abs, np.nan if few else r.get("delta_ci_low"),
-                                 np.nan if few else r.get("delta_ci_high"), scale, pct, T)
+                        lo_, hi_ = (np.nan, np.nan) if few else (r.get("delta_ci_low"), r.get("delta_ci_high"))
+                        nd_n = _near_nd(lo_, hi_, materiality, pct)
+                        d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n if pct else None)
+                        if nd_n is not None:
+                            d += f"; {T['near_m']}"
             lab = _olabel(forks, f, opt)
             if has_rat:
                 out.append(f"| {lab} | {_rat(forks, f, opt, 'measures')} | {_rat(forks, f, opt, 'use_when')} | "
@@ -1218,9 +1236,10 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
 
     def why_cell(f):
         whys = {k: _recommend(forks, f, k)[1] for k in purposes}
-        uniq = {w for w in whys.values() if w}
-        if len(uniq) <= 1:
-            parts = list(uniq)
+        opts = {repr(_recommend(forks, f, k)[0]) for k in purposes}
+        uniq = set(whys.values())
+        if len(opts) <= 1 and len(uniq) == 1:      # same option and same reason for every purpose
+            parts = [w for w in uniq if w]
         else:                          # different reasons: say which purpose each one is for
             parts = [f"{purposes[k]}: {w}" + ("" if w.rstrip().endswith(".") else ".") for k, w in whys.items() if w]
         conv = _pick(forks.get(f, {}).get("convention", ""))
@@ -1259,10 +1278,9 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 recs = "".join(f" {_olabel(forks, r.fork, _recommend(forks, r.fork, k)[0]) if _recommend(forks, r.fork, k)[0] is not None else ''} |"
                                for k in rec_cols)
                 lo_, hi_ = (np.nan, np.nan) if few else (r.get("delta_ci_low"), r.get("delta_ci_high"))
-                near = (materiality is not None and not _isnan(lo_)
-                        and min(abs(abs(lo_) - materiality), abs(abs(hi_) - materiality)) < 0.1 * materiality)
-                d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=2 if near and pct else None)
-                if near:
+                nd_n = _near_nd(lo_, hi_, materiality, pct)
+                d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n if pct else None)
+                if nd_n is not None:
                     d += f"; {T['near_m']}"
                 alt = r.alternative + (f" ({T['approx']})" if forks.get(r.fork, {}).get("status") == "approximated" else "")
                 L.append(f"| {r.question} | {alt} | {d} |{recs} {why_cell(r.fork)} |")

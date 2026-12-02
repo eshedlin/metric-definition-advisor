@@ -240,3 +240,18 @@ def test_other_unit_format_from_unit_not_value():
     assert _other_unit(0.5, "dollars") == "0.5000 dollars"
     assert _other_unit(0.274, "% of patients") == "27.4% (% of patients)"
     assert _plain(32.8, False, 33.64) == "32.80"
+
+
+def test_near_threshold_decimals_and_flag():
+    from fork_engine import _near_nd
+    assert _near_nd(0.000995, 0.000995, 0.001, True) == 4      # 0.0995 vs 0.1000 pp
+    assert _near_nd(-0.0095, -0.0080, 0.01, True) == 2
+    assert _near_nd(0.002, 0.003, 0.01, True) is None
+
+
+def test_why_labelled_when_purposes_differ_or_reason_missing():
+    forks = {"a": {"options": [0, 1], "question": "A?",
+                   "recommend": {"p1": {"option": 1, "why": "Only p1 reason."}, "p2": {"option": 0}}}}
+    r = run_forks(DF, lambda d, c: {"numerator": 100, "denominator": 400 + c["a"]}, forks)
+    md = decision_report(r, forks, "T", 0.01, purposes={"p1": "P1", "p2": "P2"})
+    assert "P1: Only p1 reason." in md
