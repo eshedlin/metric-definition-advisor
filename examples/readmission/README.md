@@ -4,10 +4,11 @@ This is one illustrative domain, not the focus of the skill. Run it with:
 
 ```bash
 python make_synthetic_admissions.py --out adm.csv
-python readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date --grid chain_transfers readmit_type
+python readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date \
+    --grid chain_transfers readmit_type --bootstrap 200 --materiality 1
 ```
 
-On the synthetic data the largest forks were grain (+8.2 pp for patient-level "any readmission"), transfer handling (+5.1 pp when transfers are counted as readmissions) and the time anchor (-3.3 pp from admission instead of discharge). Excluding post-discharge deaths moved the rate exactly as framework §3.2 predicts (19.21% / (1 - 160/11662) = 19.47%).
+On the synthetic data (100-replicate cluster bootstrap by patient, paired 95% CIs) the largest forks were transfer handling (+5.1 pp, +4.7 to +5.5, when transfers count as readmissions) and the time anchor (−3.3 pp, −3.6 to −3.0, from admission instead of discharge). The patient-level rate (27.4%, any readmission in the period) is a different quantity, so the engine reports it without a delta. Excluding post-discharge deaths moved the rate exactly as framework §3.2 predicts (unrounded baseline 2240/11662 divided by (1 - 160/11662) = 2240/11502 = 19.47%).
 
 ## Estimands (choose first)
 
@@ -24,7 +25,7 @@ The reference standard for quality comparison is the CMS/Yale hospital-wide meas
 
 | Fork (framework dim.) | Options | Mechanism | Expected direction | Notes |
 |---|---|---|---|---|
-| Grain (1) | index admission vs patient | Event-level weights frequent admitters (framework §3.4) | Admission-level > average per-patient risk; but "patient readmitted at least once in the period" is usually higher than both and grows with period length | Say which patient-level quantity you mean; cluster CIs at admission level |
+| Grain (1) | index admission vs patient | Event-level weights frequent admitters (framework §3.4) | Admission-level > average per-patient risk when frequent admitters are also higher-risk (Cov(k, p) > 0, the usual case); "patient readmitted at least once in the period" is a third quantity that grows with period length | Say which patient-level quantity you mean; with admission-level rows, cluster CIs by patient |
 | In-hospital death at index (2) | exclude vs keep | Kept: units that cannot be readmitted, zero events | Keeping lowers the rate | Almost always exclude: no "after discharge" exists |
 | Discharge against medical advice (2) | exclude vs keep | Group with higher risk | Excluding usually lowers the rate | Quality measures commonly exclude; burden measures keep |
 | Transfers (6) | merge into one episode vs separate | Separate: transfer counted as day-0 "readmission" | Separate inflates the rate, sometimes heavily | Use transfer flag if available; else gap rule (same/next day) |
@@ -44,20 +45,18 @@ The reference standard for quality comparison is the CMS/Yale hospital-wide meas
 
 ## Recommended default (quality/burden, when nothing else is specified)
 
-Index = acute inpatient episode (transfers merged) ending in a live discharge, excluding discharges in the last 30 days of data. Outcome = any acute admission (to any hospital in the data) with admission date 1–30 days after index discharge date; same-day returns treated as transfers only if a transfer flag says so. Binary per index. Deaths after discharge without readmission stay in the denominator (CIF estimand); 30-day post-discharge mortality reported alongside. Readmissions may serve as new index admissions. Report all-cause and, if codes allow, unplanned.
+Index = acute inpatient episode (transfers merged) ending in a live discharge, excluding discharges in the last 30 days of data. Outcome = any acute admission (to any hospital in the data) with admission date 0–30 days after index discharge date. A same-day return is merged into the index episode only when the index stay is flagged as a transfer; an unflagged same-day return counts as a readmission. Measures differ on this rule, so state it and check the benchmark you must match. Binary per index. Deaths after discharge without readmission stay in the denominator (CIF estimand); 30-day post-discharge mortality reported alongside. Readmissions may serve as new index admissions. Report all-cause and, if codes allow, unplanned.
 
 Every element above is a default, not a rule; Step 1 (estimand) overrides it.
 
 ## Script
 
-`readmission_sensitivity.py` (this folder) implements these forks one at a time from a baseline, plus an optional full grid.
+`readmission_sensitivity.py` (this folder) is a command-line tool built on `scripts/fork_engine.py`: it implements these forks one at a time from a baseline, an optional full grid, and a cluster bootstrap by patient. Overlapping or nested stays are always merged into one episode; a later episode is a readmission of an index only if it starts on or after the index discharge, under the same rule for every fork.
 
 ## References
 
-Horwitz, L. I., Grady, J. N., Cohen, D. B., Lin, Z., Volpe, M., [remaining authors to be completed]. (2015). Development and validation of an algorithm to identify planned readmissions from claims data. *Journal of Hospital Medicine, 10*(10), 670–677. https://doi.org/10.1002/jhm.2416
+Horwitz, L. I., Grady, J. N., Cohen, D. B., Lin, Z., Volpe, M., Ngo, C. K., Masica, A. L., Long, T., Wang, J., Keenan, M., Montague, J., Suter, L. G., Ross, J. S., Drye, E. E., Krumholz, H. M., & Bernheim, S. M. (2015). Development and validation of an algorithm to identify planned readmissions from claims data. *Journal of Hospital Medicine, 10*(10), 670–677. https://doi.org/10.1002/jhm.2416
 
-Horwitz, L. I., Partovian, C., Lin, Z., [remaining authors to be completed]. (2014). Development and use of an administrative claims measure for profiling hospital-wide performance on 30-day unplanned readmission. *Annals of Internal Medicine, 161*(10 Suppl), S66–S75. [DOI to be verified]
+Horwitz, L. I., Partovian, C., Lin, Z., Grady, J. N., Herrin, J., Conover, M., Montague, J., Dillaway, C., Bartczak, K., Suter, L. G., Ross, J. S., Bernheim, S. M., Krumholz, H. M., & Drye, E. E. (2014). Development and use of an administrative claims measure for profiling hospital-wide performance on 30-day unplanned readmission. *Annals of Internal Medicine, 161*(10 Suppl), S66–S75. https://doi.org/10.7326/M13-3000
 
 Jencks, S. F., Williams, M. V., & Coleman, E. A. (2009). Rehospitalizations among patients in the Medicare fee-for-service program. *New England Journal of Medicine, 360*(14), 1418–1428. https://doi.org/10.1056/NEJMsa0803563
-
-> Bracketed placeholders mark metadata not yet verified against the publisher record. Complete them before publishing; never fill them from memory.

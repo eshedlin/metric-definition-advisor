@@ -1,37 +1,48 @@
-# Output template
+# Output template (full analysis)
 
 Write in the user's language. Keep code, column names and formulas in English. If the user writes Hebrew or Arabic, start every line, list item and first table column with a word in that language so right-to-left rendering stays correct.
 
 ```
-## 1. Estimand
+## 1. Estimand and assumptions
 The metric is meant to estimate ___ among ___ during ___, in order to ___.
-Mode: data / planning.
+Mode: data / aggregate / planning.
+Materiality: ___ (source: user / benchmark gap / CI half-width floor).
+Assumptions made without confirmation: ...
 
 ## 2. Recommended definition
 One paragraph precise enough to implement without questions:
 unit, eligibility, exclusions, event, time zero, window and boundary,
-episode rules, washout, censoring rule, competing events, coverage, summary/adjustment.
+episode rules, washout, censoring rule, competing events, coverage,
+attribution, summary/adjustment.
 
 ## 3. Fork table
-| Fork | Options | Acts on (num/den, who) | Expected direction | Chosen | Why (logic / math / convention) |
+| Fork | Options | Acts on (num/den, who) | Expected direction | Chosen | Why | Basis | Certainty |
+Basis = data shown here / external evidence (cite) / assumption.
+Certainty = high / moderate / low.
 
 ## 4. Quantified impact
-Data mode: sensitivity table from fork_engine (estimate, CI, Δ num, Δ den, Δ abs, Δ rel),
-then forks ranked by size.
+Data mode: sensitivity table (estimate, CI, Δ num, Δ den, Δ abs with paired CI, Δ rel),
+then forks ranked by size. State the CI method.
+Aggregate mode: the §3 formula with the real counts, arithmetic shown.
 Planning mode: expected direction + the formula that determines magnitude.
 
-## 5. Forks that change the conclusion
-Which alternatives would change a decision, ranking, trend or comparison, and by how much
-relative to the materiality threshold.
+## 5. Decision-relevant forks
+Forks whose change is ≥ materiality AND whose paired CI excludes zero.
+Separately: material point change but CI includes zero (uncertain).
+For each: what decision, ranking or trend would change.
 
-## 6. Limits of inference
-What this metric cannot tell you; residual biases with their direction;
-what would be needed to remove them (linkage, longer data, risk adjustment).
+## 6. What sensitivity does and does not show
+Which options are known to be closer to the truth (validation evidence, design logic)
+versus which only differ. Where no evidence exists, say so.
 
-## 7. Methods reporting checklist
-Every fork with its chosen option, in one paragraph suitable for a methods section
+## 7. Limits of inference
+Residual biases with their direction; what would remove them
+(linkage, longer data, validation study, risk adjustment).
+
+## 8. Methods reporting paragraph
+Every fork with its chosen option, suitable for a methods section
 (aligned with RECORD for routinely collected health data).
 
-## 8. References (APA 7)
+## 9. References (APA 7)
 Only verified sources. Mark anything unverified.
 ```

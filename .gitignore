@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
-*_report.*
-*.csv
 .pytest_cache/
+*_report.md
+*_report.csv
+/adm.csv

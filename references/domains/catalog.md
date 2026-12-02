@@ -1,6 +1,6 @@
 # Domain catalog: the forks that matter most, by metric family
 
-Each entry lists the forks that most often change results, mapped to the framework dimension (number in brackets). This is a starting checklist, not an exhaustive list: always also walk the 11 dimensions in `framework.md`. Directions are typical, not guaranteed; quantify in data mode.
+Each entry lists the forks that most often change results, mapped to the framework dimension (number in brackets). This is a starting checklist, not an exhaustive list: always also walk the 11 dimensions and the cross-cutting issues in `framework.md`. Directions are typical, not guaranteed, and are derived from the mechanisms in framework §3 rather than from cited studies; quantify in data mode before relying on them.
 
 Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/readmission/`.
 
@@ -48,12 +48,39 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 ### Time-to-event / survival
 - **Time zero** [4]: misaligned eligibility and treatment start creates immortal time bias (treated group looks better).
 - **Censoring rules** [8]: administrative end, loss to follow-up, switching.
-- **Competing events** [9]: 1 − KM overestimates; use cumulative incidence.
+- **Competing events** [9]: 1 − KM (treating competing events as censored) overestimates the cumulative incidence; use Aalen-Johansen for description, Fine-Gray or cause-specific models for regression.
 
 ### Standardised rates
 - **Direct vs indirect** [11]: direct for comparing populations with each other; indirect (SMR) for small populations, compares each to the standard only.
 - **Standard population** [11]: changes the absolute value, can change rankings when age-specific rates cross.
 - **Age bands** [11]: coarse bands leave residual confounding.
+
+### Vaccination / coverage of a population
+- **Denominator source** [2,10]: registry vs census population (registries often exceed 100% or undercount movers).
+- **Age at assessment** [4,5]: coverage by age X vs at a calendar date; dose timing windows and minimum intervals.
+- **Valid doses** [3]: count doses given too early or not.
+
+### Test positivity
+- **Unit** [1]: tests vs people tested (repeat testing of positives inflates per-test positivity).
+- **Denominator** [2]: all tests vs diagnostic only (screening tests dilute).
+- **Data vintage**: late-reported negatives lower positivity retrospectively.
+
+### Bed occupancy / utilisation
+- **Census time** [4]: midnight census vs time-weighted occupancy (day cases invisible at midnight).
+- **Capacity denominator** [2]: staffed vs available vs licensed beds.
+
+### Costs
+- **Perspective** [3]: payer vs provider vs societal; charges vs costs.
+- **Year and currency** [11]: inflation adjustment, base year.
+- **Skew and zeros** [11]: mean (budget impact) vs median; two-part models.
+
+### Excess mortality and life expectancy
+- **Baseline** [11]: years used for expected deaths, trend adjustment, age-standardisation.
+- **Population exposure** [2]: mid-year estimates vs person-time; registry vs census.
+
+### Change and gap metrics (any family)
+- **Absolute vs relative difference** [11]: can rank groups differently; report both.
+- **Base period** [4]: a single year vs an average of years; a base year that is itself unusual.
 
 ---
 
@@ -75,13 +102,26 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 
 ### Average revenue per user (ARPU) and similar averages
 - **Denominator** [2]: all users vs paying users vs active users.
-- **Summary** [11]: ratio of totals vs average of per-user ratios (they differ whenever users differ in size).
+- **Summary** [11]: ratio of totals vs average of per-user ratios. They differ when per-user ratios vary with user size (e.g. heavy users spend less per item); the ratio of totals needs a bootstrap or delta-method CI, not a binomial or Poisson one.
 - **Refunds, currency, tax** [3].
 
 ### Service-level / waiting times
 - **Clock start and stop** [4,5]: referral vs booking vs first contact; pauses for patient/customer delays.
 - **Open cases** [8]: excluding still-waiting cases understates waits.
 - **Percentile vs mean vs % within target** [11].
+
+### Engagement (DAU/MAU, stickiness)
+- **Active definition** [3]: any event vs a meaningful action; bots and internal users [2].
+- **Window alignment** [5]: calendar month vs rolling 28/30 days.
+
+### Customer lifetime value
+- **Horizon and discounting** [5,11]; **margin vs revenue** [3]; **churn assumption** (observed vs modelled).
+
+### Satisfaction / NPS
+- **Respondent base** [2,10]: who is invited and who responds (non-response bias); **weighting** [11]; NPS discards the middle of the scale, so report the distribution too.
+
+### Employee attrition
+- **Voluntary vs all leavers** [3]; **headcount denominator** [2]: start, end or average; **transfers** [6].
 
 ---
 
@@ -96,6 +136,27 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 - **Weighting** [11]: unweighted vs design weights vs post-stratified.
 - **Item non-response** [8]: complete-case vs imputed.
 - **Denominator** [2]: all respondents vs those asked (skip logic).
+
+### Labour market / poverty rates
+- **Population base** [2]: labour force vs working-age population; household vs person.
+- **Threshold** [3]: relative (share of median) vs absolute line; equivalence scale.
+
+### Chronic absenteeism
+- **Threshold** [3]: share of enrolled days missed (e.g. 10%); excused vs all absences; minimum enrolment days [2].
+
+---
+
+## D. Model and composite metrics
+
+### Classifier performance
+- **Threshold** [3]: metrics other than AUC depend on the cut-off.
+- **Prevalence dependence** [2]: PPV/NPV change with prevalence; sensitivity/specificity do not (in principle). Report the prevalence of the evaluation set.
+- **Unit and leakage** [1,7]: patient-level vs record-level splits.
+
+### Composite indices
+- **Normalisation** [11]: min-max vs z-scores vs ranks.
+- **Weights** [11]: equal vs expert vs data-driven; report rank sensitivity to weights.
+- **Missing components** [8]: re-weighting vs imputation vs exclusion.
 
 ---
 

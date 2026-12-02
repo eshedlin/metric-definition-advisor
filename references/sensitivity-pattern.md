@@ -27,18 +27,24 @@ Rules:
 - Every fork in `cfg` must actually change the computation; a no-op fork is a bug.
 - Keep exclusion counts as extra keys: they explain *why* the denominator moved.
 - When a configuration cannot be computed validly (e.g. a window running past the data end), `raise NotEvaluable("reason")`. The scenario is reported as not evaluable and the run continues. If the baseline itself is not evaluable, the run stops.
-- If an option changes the unit of the metric (person-years vs mid-year population, customers vs revenue), return `"unit": "..."`. Scenarios whose unit differs from the baseline are shown but not compared (no delta).
+- If any option changes the unit of the metric (per admission vs per patient, customers vs revenue), return `"unit": "..."` in **every** scenario. Scenarios whose unit differs from the baseline are shown but not compared (no delta).
+- Do not return keys that the engine uses itself (`note`, `estimate`, `delta_*`, ...); the engine rejects them. A scenario identical to the baseline is flagged as a possible unimplemented fork.
 
 ## 4. Run
+The engine is in this skill's `scripts/` folder. Import it with the skill's absolute path:
 ```python
-from fork_engine import run_forks, to_markdown, rank_markdown
-res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate")
+import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
+from fork_engine import run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler, NotEvaluable
+res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate",
+                bootstrap=500, resample=cluster_resampler("pid"), seed=1)
 print(to_markdown(res, FORKS, "Incidence 2024", rate_scale=1000, rate_unit="per 1,000 PY", materiality=0.5/1000))
 print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 ```
-- `kind`: `proportion` (Wilson CI), `rate` (events / person-time, log-scale Poisson CI), `mean`.
+- `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it.
+- `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd). For medians or percentiles return them as `value` and rely on the bootstrap.
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
-- `materiality`: the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). Flags forks that matter.
+- `materiality`: the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). `⚠` = change at least that large with a paired bootstrap CI excluding 0; `⚠?` = large point change but uncertain or not assessed.
+- Always bootstrap: `cluster_resampler(id)` for clustered data, `row_resampler()` for independent rows. Without it, deltas have no CI and every material flag is `⚠?`.
 
 ## 5. Interpret
 - Report numerator and denominator changes, not only the rate.
@@ -49,7 +55,7 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
   from fork_engine import cluster_resampler
   res = run_forks(data, compute, FORKS, bootstrap=500, resample=cluster_resampler("patient_id"), seed=1)
   ```
-  `cluster_resampler` accepts a DataFrame or a tuple of DataFrames sharing the id column. Every scenario is computed on the same resamples, so `delta_ci_low/high` are paired CIs for the change vs baseline: the right interval for "does this fork matter?". Cost is bootstrap × scenarios runs of `compute`.
+  `cluster_resampler` accepts a DataFrame or a tuple of DataFrames sharing the id column; ids are drawn from the first table (`anchor_table=0`, the population), each drawn copy gets a new id, and rows come back ordered by new id. Sort inside `compute` if order matters. Every scenario is computed on the same resamples, so `delta_ci_low/high` are paired CIs for the change vs baseline: the right interval for "does this fork matter?". Cost is bootstrap × scenarios runs of `compute`.
 
 ## 6. Planning mode (no data)
 Fill the same fork table with expected direction and the formula from framework §3 that sets the magnitude, and deliver `FORKS` + a `compute` skeleton so the analysis runs unchanged once data arrive.

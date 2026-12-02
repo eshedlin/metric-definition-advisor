@@ -1,97 +1,108 @@
 ---
 name: metric-definition-advisor
-description: Use when choosing how to define or calculate a metric or variable for research or analytics in any field (e.g. incidence, prevalence, mortality, length of stay, adherence, readmission, churn, conversion, completion rates). Maps every definitional fork, quantifies how each choice moves the result, and justifies a recommendation logically, mathematically and from the literature.
+description: Use when deciding how to define a research or analytics metric (incidence, adherence, readmission, churn...): maps definitional choices and quantifies how each one changes the result.
 ---
 
 # Metric Definition Advisor
 
 Most wrong metrics are not coding bugs. They are definitional decisions nobody made on purpose.
-This skill turns a metric into an explicit set of **decision forks**, shows **how much each fork moves the number**, and recommends a definition **justified by the research question**, not by habit.
+This skill turns a metric into explicit **decision forks**, shows **how much each fork moves the number**, and recommends a definition **justified by the purpose of the metric**, not by habit.
 
 There is no universally "correct" definition. The right one depends on the **estimand**: what the number is supposed to mean and what decision it will feed. Every recommendation must be traced back to that.
 
 ## When to use
 
-- "How should I calculate X?" / "What is the right definition of X?"
-- Two sources report "the same" metric with different values
-- Designing a study, protocol, dashboard or indicator before building it
-- Reviewing someone else's metric definition
+- "How should I define / operationalise X?", "What is the right case definition / code list / phenotype for X?"
+- "Which is better, A or B?" for two definitions (e.g. PDC vs MPR, 30 vs 60-day inactivity)
+- Two reports give "the same" metric different values, or a definition changed over time
+- Designing a study, protocol, indicator or dashboard; reviewing someone's definition
+- Testing how sensitive a result is to its definition
 
-## Two modes (choose automatically)
+**Not for**: simply computing a metric whose definition is already fixed and not in question. Compute it directly.
 
+## Choose the depth and the mode
+
+**Depth**
+- **Quick answer**: a narrow question about one or two forks ("PDC or MPR?"). Answer in a few paragraphs: estimand assumption, the fork, mechanism, direction, recommendation with reason, one reference. Offer the full analysis.
+- **Full analysis**: a metric to define or audit end to end. Follow the whole workflow and the output template.
+
+**Mode**
 | Mode | When | What it produces |
 |---|---|---|
-| **Data mode** | A dataset is attached or reachable | Runs every fork on the real data: rate, numerator, denominator, delta vs baseline, CI |
-| **Planning mode** | No data yet (protocol, grant, design) | Expected direction of each fork, analytic bounds from formulas, and the exact code to run later |
+| **Data** | Record-level data attached or reachable | Every fork run on the data with the engine: estimate, numerator, denominator, deltas, CIs |
+| **Aggregate** | Only counts / summary tables, or data too large to load | Framework §3 formulas fed with the real subgroup counts (e.g. share excluded and its rate) |
+| **Planning** | No data yet (protocol, grant, design) | Expected direction per fork, the formula that sets the size, and ready-to-run code |
 
-If data exists, always use data mode: the size of an effect in a specific dataset often surprises even experts (e.g. censoring at the data end can be negligible in a 10-year file and large in a 1-year file). In planning mode, never invent magnitudes; give direction, the formula, and what determines size.
+Use the richest mode the data allow: the size of an effect in a specific dataset often surprises even experts. In planning mode never invent magnitudes.
 
 ## Workflow
 
-### Step 1. Pin the estimand (do not skip)
-Ask, or infer and state explicitly:
-1. **Purpose**: comparing providers (quality), describing burden (planning), individual risk (clinical/prediction), evaluating an intervention (causal), or monitoring a trend.
+### Step 1. Pin the estimand
+Establish:
+1. **Purpose**: comparing units (quality), describing burden (planning), individual risk (prediction), evaluating an intervention (causal), or monitoring a trend.
 2. **Unit of inference**: event, person, provider, population.
 3. **Population and period**.
-4. **Comparisons** the number must support (over time, between units, against a benchmark). If it must be compared to an external benchmark, the external definition wins by default; deviations must be justified.
+4. **Comparisons** the number must support. If it must match an external benchmark, the benchmark's definition wins by default; deviations must be justified.
+5. **Materiality**: the smallest change that would matter for the decision (e.g. the gap between providers, a target, a year-on-year change).
+
+**Ask or infer?** Ask (at most 2 short questions, in one message) only for items that would change the recommendation and cannot be inferred: usually purpose and materiality. Otherwise infer, state the assumption explicitly, and continue. If the user does not answer, proceed with the stated assumption and show how the recommendation would change under the main alternative purpose. Without a user-given materiality, use the CI half-width of the baseline estimate as a floor and say so.
 
 Write one sentence: *"The metric is meant to estimate ___ among ___ during ___, in order to ___."*
 
-### Step 2. Load the domain reference
-- Read `references/framework.md` (always): the 11 generic fork dimensions and the mathematics of how forks move a ratio.
-- Read `references/domains/catalog.md` and find the metric family (health, business, education/social). Use its fork list as a starting checklist, then still walk all 11 framework dimensions: the catalog is never exhaustive.
-- If the metric is not in the catalog, derive the forks from the framework dimensions and say that the domain is not pre-documented.
-- For a fully worked pattern, look at `examples/` (incidence, churn, readmission). They are illustrations, not the scope of this skill.
+### Step 2. Load the references
+- Read `references/framework.md` (always): the generic fork dimensions, the mathematics of how forks move a ratio, and the cross-cutting issues (attribution, data vintage, coding changes, measurement validity, outliers, small numbers).
+- Read `references/domains/catalog.md` and find the metric family. Use its forks as a starting checklist, then still walk every framework dimension: the catalog is never exhaustive.
+- If the metric is not in the catalog, derive the forks from the framework and say the domain is not pre-documented.
+- `examples/` holds runnable worked examples (incidence, churn, readmission). They illustrate the pattern; they are not the scope of the skill.
 
 ### Step 3. Enumerate the forks
-For each fork list: options, **mechanism** (does it change numerator, denominator, or both, and for whom), **expected direction**, what determines **magnitude**, and which **purpose** each option serves. Drop forks that are irrelevant to this dataset, but say why.
+For each fork: options, **mechanism** (numerator, denominator, or both, and for whom), **expected direction**, what determines **magnitude**, and which **purpose** each option serves. Drop forks irrelevant to this data, but say why.
 
 ### Step 4. Quantify
 **Data mode**
-- Use `scripts/fork_engine.py` for any metric, following `references/sensitivity-pattern.md`: write one `compute(data, cfg)` function and a `FORKS` dict; the engine runs the baseline, flips one fork at a time (OFAT), optionally runs a small grid of interacting forks, and returns a Markdown report with deltas and naive CIs.
+- First profile the fields each fork depends on (missingness, invalid or reversed dates, duplicate keys, overlapping records, data start/end, coverage). A fork whose driver field is largely missing is reported as not evaluable, not silently dropped.
+- Use the engine following `references/sensitivity-pattern.md`. It lives in this skill's `scripts/` folder; import it with the skill's absolute path:
+  ```python
+  import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
+  from fork_engine import run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler, NotEvaluable
+  ```
+- Write one `compute(data, cfg)` and a `FORKS` dict. `run_forks` returns a DataFrame (baseline, one fork at a time, optional small grid); `to_markdown` and `rank_markdown` render it.
 - Map the user's column names inside `compute`; never rename or modify their file.
 - Pre-specify the baseline (the definition you would recommend before seeing results).
-- If units are clustered (several events per person, people per site), run with `bootstrap=` and `cluster_resampler(id)` and report the paired CI of each delta. Analytic CIs assume independence.
-- Use `NotEvaluable` for configurations that cannot be computed validly, and return `"unit"` when an option changes the metric's unit.
-- Always report numerator and denominator, not just the rate. A rate that stays flat while both parts move is a finding.
-- First profile the fields each fork depends on (missingness, date validity, duplicate keys, overlapping stays). A fork cannot be evaluated on a field that is 40% missing; report that instead.
+- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when units are clustered (several events per person, people per site), `row_resampler()` otherwise.
+- Raise `NotEvaluable` for configurations that cannot be computed validly; return `"unit"` in **every** scenario when any option changes the metric's unit.
+- Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
 
-**Planning mode**
-- Use the formulas in `framework.md` §3 to give direction and bounds.
-- Provide the code the user will run once data arrives.
+**Aggregate mode**: apply framework §3 with the real counts and show the arithmetic.
+
+**Planning mode**: framework §3 for direction and bounds, plus `FORKS` and a `compute` skeleton that will run unchanged on the data.
 
 ### Step 5. Recommend and justify
-For every fork give the chosen option with three layers of justification:
-1. **Logical**: why this option matches the estimand from Step 1.
-2. **Mathematical**: what it does to the numerator/denominator and the direction/size of bias avoided or accepted.
-3. **Conventional**: what established measures or guidelines do, with full APA references. Only cite sources you have verified; if unsure, search, or say the convention is unverified.
+Sensitivity shows that a number **moves**, not which option is **closer to the truth**. Keep these apart.
 
-Then state **what the metric cannot tell you** (limits of inference) and which forks remain sensitive (results that change conclusions under a reasonable alternative).
+For every fork give the chosen option with:
+1. **Logic**: why it matches the estimand.
+2. **Mathematics**: what it does to numerator/denominator, and the direction/size of bias avoided or accepted.
+3. **Convention and evidence**: what established measures do, and any validation evidence (PPV, sensitivity against a gold standard), with full APA references. Cite only sources you have verified; otherwise search, or label the convention unverified.
+4. **Basis and certainty**: whether the choice rests on the data shown, on external evidence, or on an assumption, and a certainty grade (high / moderate / low).
+
+Then state the **limits of inference** and which forks remain decision-relevant (change ≥ materiality **and** paired CI excluding zero).
 
 ### Step 6. QA before returning
-- Facts: every convention attributed to a source was checked against that source.
-- Arithmetic: rates recomputed from numerator/denominator; deltas recomputed.
-- Consistency: the recommended definition in the summary matches the one in the fork table and the code.
+- Facts: every attributed convention checked against its source.
+- Arithmetic: estimates recomputed from numerator/denominator; deltas recomputed.
+- Consistency: the recommended definition matches the fork table and the code.
 
 ## Output format
 
-Use `references/output-template.md`. Order:
-1. Estimand sentence
-2. Recommended definition (one precise paragraph a programmer could implement without asking)
-3. Fork table (fork, options, mechanism, direction, chosen, why)
-4. Sensitivity table (data mode) or expected-direction table (planning mode)
-5. Which forks change the conclusion
-6. Limits of inference
-7. Reporting checklist (what must be written in the methods section)
-8. References (APA)
-
-Write in the user's language. Keep code, column names and formulas in English.
+Full analysis: follow `references/output-template.md`. Write in the user's language; keep code, column names and formulas in English.
 
 ## Principles
 
 - **Purpose before convention, convention before preference.** Deviate from a standard definition only for a stated reason, and report the standard version as a sensitivity result.
 - **Never hide a denominator change.** Exclusions that shrink the denominator are the most common silent bias.
-- **Competing events are not "no event".** Death, emigration, loss of coverage before the outcome can occur must be handled explicitly.
+- **Competing events are not "no event".** Death, emigration, loss of coverage must be handled explicitly.
 - **Incomplete follow-up is not "no event".** Censoring at data end must be handled.
-- **Grain first.** Decide event-level vs person-level before computing anything; mixing grains produces fan-out and double counting.
+- **Grain first.** Decide event-level vs person-level before computing; mixing grains causes fan-out and double counting.
+- **Moving is not wrong.** A large sensitivity is a reason to justify the choice carefully, not proof that one option is biased.
 - **Be neutral.** Do not pick the definition that gives the "nicest" number. If the user's preferred definition is weaker, say so and show the numbers.

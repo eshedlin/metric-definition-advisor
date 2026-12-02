@@ -1,6 +1,6 @@
 # Generic framework: forks that exist in (almost) every metric
 
-Any metric of the form *rate = numerator / denominator* (or *mean of a per-unit value*) has the same skeleton. Walk all 11 dimensions; most domain-specific forks are instances of these.
+Any metric of the form *rate = numerator / denominator* (or *mean of a per-unit value*) has the same skeleton. Walk all 11 dimensions and the cross-cutting issues in §1b; most domain-specific forks are instances of these.
 
 ## 1. The 11 fork dimensions
 
@@ -17,6 +17,19 @@ Any metric of the form *rate = numerator / denominator* (or *mean of a per-unit 
 | 9 | **Competing events** | What can prevent the outcome from being observed? | death, emigration, loss of coverage: keep, exclude, or model (cumulative incidence) |
 | 10 | **Coverage / linkage** | Does the data capture events outside the source? | single site vs network vs national; linkage to death registry |
 | 11 | **Aggregation / adjustment** | How are unit values summarised? | crude vs standardised (direct/indirect) vs model-adjusted; mean vs median; pooled vs averaged |
+
+## 1b. Cross-cutting issues (check for every metric)
+
+| Issue | Question to ask | Typical forks |
+|---|---|---|
+| **Attribution** | Which unit is credited with the event? | provider of index vs of outcome; place of residence vs place of occurrence; first vs last vs shared attribution |
+| **Data vintage** | Is the data complete for the latest period? | as-of date; reporting lag; late-arriving or retroactively corrected records; exclude the most recent months |
+| **Definition and coding changes over time** | Did codes, systems or policies change during the period? | ICD-9 to ICD-10 or code-list version; new billing rules; bridging or restricting the period. Essential for trends |
+| **Measurement validity** | How well does the operational definition capture the true concept? | code-list PPV / sensitivity against a gold standard; misclassification direction; validated algorithm vs ad hoc |
+| **Outliers and implausible values** | How are extreme values handled? | cap, winsorise, trim, exclude, or keep with robust summaries (median) |
+| **Small numbers** | Are some cells too small to be stable or publishable? | suppression thresholds; pooling years or areas; smoothing / shrinkage; minimum denominator |
+
+Sensitivity analysis shows how much a number **moves**; only measurement-validity evidence (or design logic) shows which option is **closer to the truth**.
 
 ## 2. Classifying a fork's effect
 
@@ -45,12 +58,13 @@ r' = r / (1 - p)
 Example: dropping index admissions whose patient died within the window without being readmitted. With r = 15% and p = 5%: r' = 15.8%.
 
 ### 3.3 Incomplete follow-up (censoring) treated as "no event"
-If a share f of the denominator has truncated follow-up and, on average, only a fraction F of their events fall inside the observed part:
+Assume the truncated units have the same risk r as the rest and that truncation is unrelated to risk (non-informative). If a share f of the denominator has truncated follow-up and, on average, only a fraction F of their full-window events fall inside the observed part:
 ```
 r_obs = r [ (1 - f) + f F ]      bias = -r f (1 - F)
 ```
-- With uniformly distributed truncation and a constant hazard, F ≈ 0.5, so bias ≈ -r f / 2.
-- If events are front-loaded within the window (typical after discharge), F > 0.5 and the bias is smaller, but always downward.
+- With truncation spread uniformly over the window and a constant hazard, F ≈ 0.5 only when events are rare. For common events F is larger (e.g. r = 0.5 gives F = 2(1 - 0.5/ln 2) ≈ 0.56), because the event "fills up" early.
+- If events are front-loaded within the window (typical after discharge), F is larger still and the bias smaller, but always downward.
+- If truncated units differ in risk (e.g. a recent policy change, informative loss to follow-up), the formula does not hold; quantify on the data.
 
 ### 3.4 Event-level vs person-level grain
 With person i having k_i index events and per-event risk p_i:
@@ -62,16 +76,16 @@ event-level rate = Σ k_i p_i / Σ k_i = E[p] + Cov(k, p) / E[k]
 - Event-level rows from the same person are not independent: CIs need clustering (robust/sandwich SE, GEE, or bootstrap by person).
 
 ### 3.5 Window boundary
-`<` vs `≤`, or counting from day 0 vs day 1, moves exactly the events on the boundary day:
+For a binary per-unit outcome, `<` vs `≤` moves only the units whose **first** qualifying event falls exactly on the boundary day:
 ```
-Δr = (events on boundary day) / D
+Δr = (units whose first event is on the boundary day) / D
 ```
-Usually small, but it makes comparisons with external benchmarks invalid if not matched.
+Shifting the start from day 0 to day 1 moves both ends of the window, and if the censoring rule depends on the window end it can also change the denominator. Usually small, but it makes comparisons with external benchmarks invalid if not matched.
 
 ### 3.6 Competing events
-- With complete follow-up, the simple proportion *events / all units* (competing events kept in the denominator as "no event") equals the **cumulative incidence function (CIF)** at the end of the window: the probability of the event in the real world where the competing event can happen.
-- Excluding units with the competing event estimates the probability **among those who survived the competing event**, a different (conditional) estimand, and inflates the rate (see 3.2).
-- With censoring, 1 minus Kaplan-Meier (treating competing events as censored) **overestimates** the CIF; use Aalen-Johansen / Fine-Gray where follow-up is incomplete (Austin et al., 2016).
+- With complete follow-up, the simple proportion *events / all units* (units with the competing event kept as "no event") equals the **cumulative incidence function (CIF)** of the event at the end of the window: its probability in the real world where the competing event can happen.
+- Excluding units that had the competing event (without the event) gives approximately CIF₁ / (1 − CIF₂). It conditions on a post-baseline outcome, so it is not a clean "risk among survivors"; it inflates the rate (see 3.2) and is hard to interpret causally.
+- With censoring, 1 − Kaplan-Meier that treats competing events as censoring **overestimates the CIF**. It estimates a different, hypothetical quantity (risk if the competing event were removed), valid only under strong independence assumptions. Use the Aalen-Johansen estimator for the CIF; Fine-Gray is a regression model for covariate effects on the subdistribution hazard, not an alternative descriptive estimator (Austin et al., 2016).
 - Comparative danger: a provider with higher mortality looks *better* on an outcome that death prevents. Always report the competing event alongside.
 
 ### 3.7 Rule of thumb for "does this fork matter?"

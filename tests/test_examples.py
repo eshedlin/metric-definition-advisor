@@ -20,8 +20,18 @@ def test_engine_examples_run(script):
     assert "## Results" in out and "BASELINE" in out and "## Forks ranked" in out
 
 
-def test_incidence_flags_unit_change():
-    assert "unit differs from baseline" in run("examples/incidence/run_example.py")
+def test_incidence_known_mechanisms():
+    out = run("examples/incidence/run_example.py")
+    base = next(l for l in out.splitlines() if l.startswith("| BASELINE"))
+    no_wash = next(l for l in out.splitlines() if l.startswith("| washout_years = 0"))
+    assert float(no_wash.split("|")[2]) > 2 * float(base.split("|")[2])   # no washout inflates incidence
+
+
+def test_churn_threshold_monotone():
+    out = run("examples/churn/run_example.py")
+    rate = {t: float(next(l for l in out.splitlines() if l.startswith(f"| threshold_days = {t}")).split("|")[2]
+                     .strip().rstrip("%")) for t in (30, 90)}
+    assert rate[30] > rate[90]
 
 
 def test_readmission_example_runs(tmp_path):
@@ -29,4 +39,5 @@ def test_readmission_example_runs(tmp_path):
     run("examples/readmission/make_synthetic_admissions.py", "--patients", "500", "--out", str(csv))
     out = run("examples/readmission/readmission_sensitivity.py", str(csv), "--status-col", "discharge_status",
               "--planned-col", "planned", "--death-col", "death_date")
-    assert "BASELINE" in out and "flip unit" in out
+    assert "BASELINE" in out and "unit = patient" in out and "unit differs from baseline" in out
+    assert "| post_discharge_death = exclude |" in out

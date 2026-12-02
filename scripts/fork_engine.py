@@ -7,10 +7,12 @@ You supply:
   2. compute(data, cfg) -> dict   the metric under one definition. Return one of:
         {"numerator": k, "denominator": n}                     kind="proportion"
         {"numerator": events, "denominator": person_time}      kind="rate"
+        {"numerator": total, "denominator": units}             kind="ratio"  (e.g. revenue per user)
         {"value": x, "n": n, "sd": s}                          kind="mean"   (n, sd optional)
      Optional keys:
-        "unit": str   the unit of the estimate. If an option changes the unit (e.g. per
-                      person-year -> per person), its delta vs baseline is not computed.
+        "unit": str   the unit of the estimate. If any option changes the unit, return
+                      "unit" in EVERY scenario; scenarios whose unit differs from the
+                      baseline are shown but not compared.
      Any other keys (e.g. "excluded_died": 12) are kept as diagnostic columns.
      Raise NotEvaluable("reason") when a configuration cannot be computed validly; the
      scenario is reported as not evaluable and the run continues.
@@ -22,8 +24,9 @@ and returns a DataFrame plus a Markdown report with deltas vs baseline.
 
 Uncertainty:
   - Default CIs are analytic and assume independent units (Wilson for proportions,
-    log-scale Poisson for rates, normal for means).
-  - With bootstrap=B and a resample function (e.g. cluster_resampler("patient_id")),
+    exact Poisson for rates, normal for means; none for ratios of totals).
+  - With bootstrap=B and a resample function (cluster_resampler("patient_id") for
+    clustered data, row_resampler() for independent rows),
     CIs are percentile cluster-bootstrap intervals, and deltas vs baseline get paired
     bootstrap CIs (every scenario is computed on the same resample).
 
@@ -59,21 +62,63 @@ def wilson_ci(k: float, n: float, level: float = 0.95):
     return (max(c - h, 0.0), min(c + h, 1.0))
 
 
+def _poisson_cdf(k: int, mu: float) -> float:
+    """P(X <= k) for X ~ Poisson(mu), summed in log space."""
+    if mu <= 0:
+        return 1.0
+    term = math.exp(-mu)
+    if term == 0.0:  # very large mu: use log terms
+        logs = [-mu + i * math.log(mu) - math.lgamma(i + 1) for i in range(k + 1)]
+        m = max(logs)
+        return min(1.0, math.exp(m) * sum(math.exp(x - m) for x in logs))
+    total = term
+    for i in range(1, k + 1):
+        term *= mu / i
+        total += term
+    return min(1.0, total)
+
+
+def _bisect(f, lo, hi, it=200):
+    for _ in range(it):
+        mid = (lo + hi) / 2
+        if f(mid):
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def poisson_count_ci(k: int, level: float = 0.95):
+    """Exact (Garwood) CI for a Poisson count. Byar's approximation above k = 300."""
+    a = (1 - level) / 2
+    if k < 0:
+        raise ValueError("negative count")
+    if k > 300:
+        z = _z(level)
+        lo = k * (1 - 1 / (9 * k) - z / (3 * math.sqrt(k))) ** 3
+        k1 = k + 1
+        hi = k1 * (1 - 1 / (9 * k1) + z / (3 * math.sqrt(k1))) ** 3
+        return (lo, hi)
+    hi_bound = k + 20 + 10 * math.sqrt(k + 1)
+    # upper: P(X <= k | mu) = a
+    hi = _bisect(lambda mu: _poisson_cdf(k, mu) > a, 0.0, hi_bound)
+    if k == 0:
+        return (0.0, hi)
+    # lower: P(X >= k | mu) = a  <=>  P(X <= k-1 | mu) = 1 - a
+    lo = _bisect(lambda mu: _poisson_cdf(k - 1, mu) > 1 - a, 0.0, hi_bound)
+    return (lo, hi)
+
+
 def poisson_rate_ci(k: float, t: float, level: float = 0.95):
-    """Approximate CI for events / person-time. Log scale for k > 0; exact upper bound for k = 0."""
+    """CI for events / person-time: exact Poisson limits for the count divided by t."""
     if not t:
         return (math.nan, math.nan)
-    if k <= 0:
-        alpha = 1 - level
-        return (0.0, -math.log(alpha / 2) / t)
-    z = _z(level)
-    r = k / t
-    se = 1 / math.sqrt(k)
-    return (r * math.exp(-z * se), r * math.exp(z * se))
+    lo, hi = poisson_count_ci(int(round(k)), level)
+    return (lo / t, hi / t)
 
 
 def _estimate(out: dict, kind: str) -> float:
-    if kind in ("proportion", "rate"):
+    if kind in ("proportion", "rate", "ratio"):
         n = out["denominator"]
         return out["numerator"] / n if n else math.nan
     if kind == "mean":
@@ -86,6 +131,8 @@ def _analytic_ci(out: dict, kind: str, level: float):
         return wilson_ci(out["numerator"], out["denominator"], level)
     if kind == "rate":
         return poisson_rate_ci(out["numerator"], out["denominator"], level)
+    if kind == "ratio":
+        return (math.nan, math.nan)  # ratio of totals: no valid analytic CI here; use the bootstrap
     n, sd = out.get("n"), out.get("sd")
     if n and sd is not None and n > 1:
         se = sd / math.sqrt(n)
@@ -96,28 +143,54 @@ def _analytic_ci(out: dict, kind: str, level: float):
 
 # --------------------------------------------------------------------------- resampling
 
-def cluster_resampler(id_col: str) -> Callable:
+def cluster_resampler(id_col: str, anchor_table: int = 0) -> Callable:
     """Return resample(data, rng) that resamples clusters (e.g. patients) with replacement.
 
-    Works on a DataFrame or on a tuple/list of DataFrames that all contain id_col (e.g.
-    a person table and an event table). Each drawn cluster gets a new unique integer id,
-    so a person drawn twice appears as two distinct people, as the bootstrap requires.
+    data: a DataFrame, or a tuple/list (or namedtuple) of DataFrames that all contain id_col
+    (e.g. a person table and an event table). Cluster ids are drawn from the table at
+    position `anchor_table` (the population table), so every replicate has the same
+    number of clusters. Each drawn cluster gets a new unique integer id, so a person drawn
+    twice appears as two distinct people. Output rows are ordered by new id, keeping each
+    cluster's original row order.
     """
     def resample(data, rng: np.random.Generator):
-        tables = list(data) if isinstance(data, (tuple, list)) else [data]
-        ids = pd.unique(pd.concat([t[id_col] for t in tables], ignore_index=True))
+        multi = isinstance(data, (tuple, list))
+        tables = list(data) if multi else [data]
+        dtypes = {str(t[id_col].dtype) for t in tables}
+        if len(dtypes) > 1:
+            raise TypeError(f"id column '{id_col}' has different dtypes across tables: {dtypes}")
+        ids = pd.unique(tables[anchor_table][id_col])
         drawn = rng.choice(ids, size=len(ids), replace=True)
         mapping = pd.DataFrame({id_col: drawn, "__new_id": np.arange(len(drawn))})
         out = []
         for t in tables:
-            m = t.merge(mapping, on=id_col, how="inner", sort=False)
+            t2 = t.assign(__row=np.arange(len(t)))
+            m = t2.merge(mapping, on=id_col, how="inner", sort=False)
+            m = m.sort_values(["__new_id", "__row"], kind="stable")
             m[id_col] = m.pop("__new_id")
-            out.append(m.reset_index(drop=True))
-        return type(data)(out) if isinstance(data, (tuple, list)) else out[0]
+            out.append(m.drop(columns="__row").reset_index(drop=True))
+        if not multi:
+            return out[0]
+        if hasattr(data, "_fields"):  # namedtuple
+            return type(data)(*out)
+        return type(data)(out)
+    return resample
+
+
+def row_resampler() -> Callable:
+    """Return resample(df, rng) that resamples rows of a DataFrame (independent units)."""
+    def resample(df, rng: np.random.Generator):
+        idx = rng.integers(0, len(df), size=len(df))
+        return df.iloc[np.sort(idx)].reset_index(drop=True)
     return resample
 
 
 # --------------------------------------------------------------------------- engine
+
+_RESERVED = {"scenario", "fork", "option", "note", "estimate", "ci_low", "ci_high", "delta_abs",
+             "delta_rel", "delta_numerator", "delta_denominator", "delta_ci_low", "delta_ci_high",
+             "boot_valid", "delta_boot_valid"}
+
 
 def _scenarios(forks, base, grid):
     sc = [("BASELINE", "", "", dict(base))]
@@ -133,13 +206,35 @@ def _scenarios(forks, base, grid):
     return sc
 
 
+def _validate_forks(forks):
+    for name, f in forks.items():
+        opts = f.get("options")
+        if not opts:
+            raise ValueError(f"fork '{name}' has no options")
+        for a_i, a in enumerate(opts):
+            for b in opts[a_i + 1:]:
+                if a == b:
+                    raise ValueError(f"fork '{name}' has options that compare equal: {a!r} and {b!r}")
+
+
+def _add_note(res, mask, text):
+    res.loc[mask, "note"] = res.loc[mask, "note"].apply(lambda n: f"{n}; {text}" if n else text)
+
+
 def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None,
               grid: list[str] | None = None, kind: str = "proportion",
               bootstrap: int = 0, resample: Callable | None = None, seed: int = 0,
               level: float = 0.95) -> pd.DataFrame:
-    """Run baseline + one-fork-at-a-time (+ optional grid). See module docstring."""
-    if kind not in ("proportion", "rate", "mean"):
+    """Run baseline + one-fork-at-a-time (+ optional grid). See module docstring.
+
+    kind: "proportion" (Wilson CI), "rate" (events / person-time, exact Poisson CI),
+          "ratio" (ratio of totals, e.g. revenue per user: CI only via bootstrap),
+          "mean" (normal CI from n and sd; for medians/percentiles return them as "value"
+          and use the bootstrap).
+    """
+    if kind not in ("proportion", "rate", "ratio", "mean"):
         raise ValueError(f"unknown kind {kind}")
+    _validate_forks(forks)
     base = {k: f["options"][0] for k, f in forks.items()}
     if baseline:
         unknown = set(baseline) - set(forks)
@@ -154,7 +249,7 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         if unknown:
             raise KeyError(f"grid has unknown forks: {unknown}")
     if bootstrap and resample is None:
-        raise ValueError("bootstrap > 0 needs a resample function, e.g. cluster_resampler('patient_id')")
+        raise ValueError("bootstrap > 0 needs a resample function: cluster_resampler(id) or row_resampler()")
 
     scen = _scenarios(forks, base, grid)
 
@@ -167,6 +262,9 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
             row.update(estimate=math.nan, ci_low=math.nan, ci_high=math.nan, note=f"not evaluable: {e}")
             rows.append(row)
             continue
+        clash = _RESERVED & set(out)
+        if clash:
+            raise ValueError(f"compute() returned reserved keys {sorted(clash)}; rename them")
         est = _estimate(out, kind)
         lo, hi = _analytic_ci(out, kind, level)
         row.update(estimate=est, ci_low=lo, ci_high=hi)
@@ -177,15 +275,22 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     base_row = res.iloc[0]
     if base_row["note"]:
         raise NotEvaluable(f"baseline definition is not evaluable: {base_row['note']}")
-    base_unit = base_row.get("unit") if "unit" in res else None
-    comparable = pd.Series(True, index=res.index)
-    if "unit" in res:
-        comparable = res["unit"].fillna(base_unit).eq(base_unit)
-        res.loc[~comparable, "note"] = res.loc[~comparable].apply(
-            lambda r: (r["note"] + "; " if r["note"] else "") + f"unit differs from baseline ({r['unit']}): not compared",
-            axis=1)
-
     b = base_row["estimate"]
+    if _isnan(b):
+        raise NotEvaluable("baseline estimate is undefined (e.g. zero denominator)")
+
+    # units: either every evaluable scenario returns "unit", or none does
+    comparable = pd.Series(True, index=res.index)
+    evaluable = ~res["note"].str.startswith("not evaluable")
+    if "unit" in res:
+        has_unit = res["unit"].notna()
+        if not has_unit[evaluable].all():
+            raise ValueError('compute() returned "unit" for some scenarios but not others; '
+                             'return "unit" in every scenario (including the baseline)')
+        base_unit = base_row["unit"]
+        comparable = res["unit"].eq(base_unit) | ~evaluable
+        _add_note(res, ~comparable, "unit differs from baseline: not compared")
+
     res["delta_abs"] = (res["estimate"] - b).where(comparable)
     res["delta_rel"] = (res["estimate"] / b - 1).where(comparable) if b else math.nan
     for c in ("numerator", "denominator"):
@@ -194,39 +299,60 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     if "delta_denominator" in res:
         res["delta_denominator"] = res["delta_denominator"].where(comparable)
 
-    res.attrs["ci_method"] = "analytic (assumes independent units)"
+    # possible no-op forks: an OFAT scenario identical to the baseline
+    keys = [c for c in ("numerator", "denominator", "value") if c in res]
+    if keys:
+        same = pd.Series(True, index=res.index)
+        for c in keys:
+            same &= res[c].eq(base_row[c])
+        noop = same & (res["fork"] != "") & (res["fork"] != "grid")
+        _add_note(res, noop, "identical to baseline: check the fork is implemented")
+
+    res.attrs["ci_method"] = ("analytic (assumes independent units)" if kind != "ratio"
+                              else "none without bootstrap (ratio of totals)")
     if bootstrap:
         rng = np.random.default_rng(seed)
         boot = np.full((bootstrap, len(scen)), np.nan)
         for i in range(bootstrap):
             d = resample(data, rng)
             for j, (_, _, _, cfg) in enumerate(scen):
-                if res.at[j, "note"].startswith("not evaluable"):
+                if not evaluable.iloc[j]:
                     continue
                 try:
                     boot[i, j] = _estimate(compute(d, cfg), kind)
                 except NotEvaluable:
                     pass
         a = (1 - level) / 2 * 100
-        with np.errstate(all="ignore"):
-            res["ci_low"] = np.nanpercentile(boot, a, axis=0)
-            res["ci_high"] = np.nanpercentile(boot, 100 - a, axis=0)
-            diff = boot - boot[:, [0]]
-            res["delta_ci_low"] = pd.Series(np.nanpercentile(diff, a, axis=0)).where(comparable)
-            res["delta_ci_high"] = pd.Series(np.nanpercentile(diff, 100 - a, axis=0)).where(comparable)
-        res["boot_valid"] = np.sum(~np.isnan(boot), axis=0)
+
+        def pct(m, q):
+            return np.array([np.nanpercentile(col, q) if np.isfinite(col).any() else np.nan for col in m.T])
+
+        diff = boot - boot[:, [0]]
+        res["ci_low"], res["ci_high"] = pct(boot, a), pct(boot, 100 - a)
+        res["delta_ci_low"] = pd.Series(pct(diff, a)).where(comparable)
+        res["delta_ci_high"] = pd.Series(pct(diff, 100 - a)).where(comparable)
+        res["boot_valid"] = np.isfinite(boot).sum(axis=0)
+        res["delta_boot_valid"] = np.isfinite(diff).sum(axis=0)
+        short = evaluable & (res["delta_boot_valid"] < bootstrap)
+        _add_note(res, short, "some bootstrap replicates failed: CI conditional on success")
         res.attrs["ci_method"] = f"percentile bootstrap, {bootstrap} resamples (paired across scenarios)"
 
     res.attrs["baseline"] = base
     res.attrs["kind"] = kind
     res.attrs["level"] = level
+    res.attrs["bootstrap"] = bootstrap
     return res
 
 
 # --------------------------------------------------------------------------- reporting
 
 def _isnan(x):
-    return x is None or (isinstance(x, float) and math.isnan(x))
+    if x is None:
+        return True
+    try:
+        return bool(pd.isna(x))
+    except (TypeError, ValueError):
+        return False
 
 
 def _fmt(x, kind, scale):
@@ -239,12 +365,17 @@ def _fmt(x, kind, scale):
 
 _CORE = {"scenario", "fork", "option", "note", "estimate", "ci_low", "ci_high", "numerator",
          "denominator", "value", "n", "sd", "unit", "delta_abs", "delta_rel", "delta_numerator",
-         "delta_denominator", "delta_ci_low", "delta_ci_high", "boot_valid"}
+         "delta_denominator", "delta_ci_low", "delta_ci_high", "boot_valid", "delta_boot_valid"}
 
 
 def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 1.0,
                 rate_unit: str = "", materiality: float | None = None) -> str:
-    """Markdown report. materiality: |delta_abs| (in estimate units) above which a scenario is flagged."""
+    """Markdown report.
+
+    materiality: smallest |delta_abs| (in estimate units) that matters for the decision.
+      ⚠  = change >= materiality and the paired bootstrap CI of the change excludes 0
+      ⚠? = change >= materiality but the CI includes 0, or uncertainty was not assessed
+    """
     kind = res.attrs.get("kind", "proportion")
     base = res.attrs.get("baseline", {})
     level = res.attrs.get("level", 0.95)
@@ -264,7 +395,8 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
         flag = ""
         if materiality is not None and r.scenario != "BASELINE" and not _isnan(r.delta_abs) \
                 and abs(r.delta_abs) >= materiality:
-            flag = " ⚠"
+            certain = has_dci and not _isnan(r.delta_ci_low) and (r.delta_ci_low > 0 or r.delta_ci_high < 0)
+            flag = " ⚠" if certain else " ⚠?"
         ci = "" if _isnan(r.ci_low) else f"{_fmt(r.ci_low, kind, rate_scale)} to {_fmt(r.ci_high, kind, rate_scale)}"
         cells = [f"{r.scenario}{flag}", _fmt(r.estimate, kind, rate_scale), ci]
         if has_nd:
@@ -281,7 +413,9 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
         cells.append(r.note)
         L.append("| " + " | ".join(cells) + " |")
     if materiality is not None:
-        L += ["", f"⚠ = change of at least {dscale * materiality:g}{unit} vs baseline."]
+        L += ["", f"⚠ = change of at least {dscale * materiality:g}{unit} with a paired CI excluding 0. "
+                  f"⚠? = change of that size, but the CI includes 0 or uncertainty was not assessed "
+                  f"(run with bootstrap)."]
     extra = [c for c in res.columns if c not in _CORE]
     if extra:
         L += ["", "## Diagnostics", "", "| Scenario | " + " | ".join(extra) + " |", "|" + "---|" * (len(extra) + 1)]
@@ -310,6 +444,6 @@ def rank_markdown(res: pd.DataFrame, scale: float | None = None, unit: str = "")
     L = ["## Forks ranked by largest change", "",
          f"| Fork | Option with largest change | Estimate | Δ abs{ulabel} | Δ rel |", "|---|---|---|---|---|"]
     for _, x in r.iterrows():
-        L.append(f"| {x.fork} | {x.option} | {x.estimate * scale:.2f} | {x.delta_abs * scale:+.2f} | "
-                 f"{100 * x.delta_rel:+.1f}% |")
+        rel = "" if _isnan(x.delta_rel) else f"{100 * x.delta_rel:+.1f}%"
+        L.append(f"| {x.fork} | {x.option} | {x.estimate * scale:.2f} | {x.delta_abs * scale:+.2f} | {rel} |")
     return "\n".join(L)

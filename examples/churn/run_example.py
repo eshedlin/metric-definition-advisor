@@ -2,9 +2,9 @@
 """
 Worked example (non-health): monthly customer churn from activity logs.
 
-Metric: share of customers active at the start of October 2024 who churned.
-Forks: inactivity threshold, how "active at start" is defined, whether customers
-who sign up during the month enter the denominator, and how returners are treated.
+Metric: share of customers active at the start of October 2024 who churned in October.
+Forks: inactivity threshold, which month a churn is assigned to, whether customers
+who join during the month enter the denominator, and how quick returners are treated.
 
 Synthetic data (seeded) mix steady users, seasonal users with long natural gaps,
 and true leavers, so the inactivity threshold matters.
@@ -39,41 +39,71 @@ def synthetic(n=8000, seed=5):
     return pd.DataFrame(rows, columns=["cid", "date"])
 
 
+HORIZON = 90  # days after the churn date within which a return reclassifies churn
+
 FORKS = {
     "threshold_days": {"options": [60, 30, 90],
-                       "description": "Days with no activity from month start that define churn"},
-    "active_lookback": {"options": [30, 90],
-                        "description": "Active at start = any activity in the previous N days"},
+                       "description": "A customer has churned after this many days without activity"},
+    "churn_date": {"options": ["inactivity_reached", "last_activity"],
+                   "description": "Month of churn = month the threshold is reached vs month of last activity"},
     "include_new": {"options": [False, True],
                     "description": "Customers whose first activity is during the month enter the denominator"},
     "returners": {"options": ["count", "not_churn"],
-                  "description": "Customers who come back later (before data end): still churn vs not churn"},
+                  "description": f"Churners who return within {HORIZON} days of the churn date: still churn vs not churn"},
 }
+
+DAY = np.timedelta64(1, "D")
 
 
 def compute(ev, cfg):
-    first = ev.groupby("cid").date.min()
-    before = ev[(ev.date < M0) & (ev.date >= M0 - pd.Timedelta(days=cfg["active_lookback"]))]
-    base = set(before.cid)
-    if cfg["include_new"]:
-        base |= set(first[(first >= M0) & (first < M1)].index)
-    t_end = M0 + pd.Timedelta(days=cfg["threshold_days"])
-    if t_end > DATA_END:
-        raise NotEvaluable(f"{cfg['threshold_days']}-day window runs past the data end ({DATA_END.date()})")
-    e = ev[ev.cid.isin(base)]
-    # for new customers, the clock starts at their first activity
-    start = pd.Series(M0, index=sorted(base))
-    new_ids = first.index.intersection(start.index)[first.loc[first.index.intersection(start.index)] >= M0]
-    start.loc[new_ids] = first.loc[new_ids]
-    e = e.merge(start.rename("t0").reset_index().rename(columns={"index": "cid"}), on="cid")
-    active_window = e[(e.date > e.t0) & (e.date < e.t0 + pd.Timedelta(days=cfg["threshold_days"]))]
-    churned = set(base) - set(active_window.cid)
-    returned = 0
-    if cfg["returners"] == "not_churn":
-        later = e[(e.cid.isin(churned)) & (e.date >= e.t0 + pd.Timedelta(days=cfg["threshold_days"]))]
-        returned = later.cid.nunique()
-        churned -= set(later.cid)
-    return {"numerator": len(churned), "denominator": len(base), "returners_reclassified": returned}
+    """Monthly churn for October 2024.
+
+    Denominator: customers active at the start of the month (last activity before Oct 1
+    less than T days earlier, so not yet churned), plus new customers if include_new.
+    Numerator: those whose first churn point (last activity followed by a gap > T, or by
+    the data end) has its churn date inside October.
+    """
+    T = cfg["threshold_days"]
+    m0, m1, end = (np.datetime64(x.date(), "D") for x in (M0, M1, DATA_END))
+    ev = ev.sort_values(["cid", "date"], kind="stable")
+    cid = ev["cid"].to_numpy()
+    dates = ev["date"].to_numpy("datetime64[D]")
+    starts = np.r_[0, np.flatnonzero(cid[1:] != cid[:-1]) + 1, len(cid)]
+    den = num = returned = 0
+    for a, b in zip(starts[:-1], starts[1:]):
+        d = np.unique(dates[a:b])
+        k0 = np.searchsorted(d, m0)            # first activity on/after Oct 1
+        if k0 > 0:                             # existing customer
+            if (m0 - d[k0 - 1]) / DAY >= T:
+                continue                       # already churned before the month
+            k = k0 - 1
+        elif k0 < len(d) and d[k0] < m1 and cfg["include_new"]:
+            k = k0                             # new this month
+        else:
+            continue
+        den += 1
+        while True:                            # walk to the first churn point
+            nxt = d[k + 1] if k + 1 < len(d) else None
+            if nxt is None or (nxt - d[k]) / DAY > T:
+                break
+            k += 1
+            if d[k] >= m1:
+                break
+        if d[k] >= m1:
+            continue                           # still active through October
+        if nxt is None and d[k] + T * DAY > end:
+            raise NotEvaluable(f"{T}-day inactivity cannot be observed before the data end ({DATA_END.date()})")
+        cdate = d[k] + T * DAY if cfg["churn_date"] == "inactivity_reached" else d[k]
+        if not (m0 <= cdate < m1):
+            continue
+        if cfg["returners"] == "not_churn":
+            if cdate + HORIZON * DAY > end:
+                raise NotEvaluable(f"{HORIZON}-day return horizon runs past the data end")
+            if nxt is not None and (nxt - cdate) / DAY <= HORIZON:
+                returned += 1
+                continue
+        num += 1
+    return {"numerator": num, "denominator": den, "returners_reclassified": returned}
 
 
 def main():
@@ -82,7 +112,7 @@ def main():
     ap.add_argument("--bootstrap", type=int, default=0, help="cluster bootstrap resamples (by customer)")
     a = ap.parse_args()
     ev = synthetic()
-    res = run_forks(ev, compute, FORKS, grid=["threshold_days", "returners"], kind="proportion",
+    res = run_forks(ev, compute, FORKS, grid=["threshold_days", "churn_date"], kind="proportion",
                     bootstrap=a.bootstrap, resample=cluster_resampler("cid"))
     md = to_markdown(res, FORKS, "Monthly churn, October 2024: definition sensitivity", materiality=0.01)
     md += "\n\n" + rank_markdown(res)

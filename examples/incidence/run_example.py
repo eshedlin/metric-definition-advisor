@@ -19,10 +19,10 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-from fork_engine import cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
 
 Y0, Y1 = pd.Timestamp("2024-01-01"), pd.Timestamp("2025-01-01")
-DX_END = pd.Timestamp("2025-06-30")
+DX_END = pd.Timestamp("2026-12-31")  # diagnosis records end; leaves full confirmation windows for 2024 cases
 
 
 def synthetic(n=30000, seed=11):
@@ -67,7 +67,8 @@ FORKS = {
     "case_def": {"options": ["1dx", "2dx", "2dx_730"],
                  "description": "Case = one diagnosis vs confirmed by a second diagnosis within 365 / 730 days"},
     "denominator": {"options": ["person_time", "midyear_pop"],
-                    "description": "Person-years at risk vs population covered on 1 July"},
+                    "description": "Person-years at risk vs population covered on 1 July x 1 year "
+                                   "(approximation; numerator still includes cases among people not covered on 1 July)"},
 }
 
 
@@ -81,12 +82,19 @@ def compute(data, cfg):
     d = dx[dx.pid.isin(p.pid)]
     prior = set(d[(d.date >= look_start) & (d.date < Y0)].pid) if cfg["washout_years"] > 0 else set()
     in_year = d[(d.date >= Y0) & (d.date < Y1) & ~d.pid.isin(prior)]
-    first = in_year.groupby("pid").date.min()
     if cfg["case_def"].startswith("2dx"):
-        win = 730 if cfg["case_def"].endswith("730") else 365
-        nxt = d.merge(first.rename("first").reset_index(), on="pid")
-        ok = nxt[(nxt.date > nxt["first"]) & (nxt.date <= nxt["first"] + pd.Timedelta(days=win))].pid.unique()
-        first = first[first.index.isin(ok)]
+        win = pd.Timedelta(days=730 if cfg["case_def"].endswith("730") else 365)
+        # a 2024 record is a case date if another record follows within the window;
+        # the case date is the earliest such record (an earlier unconfirmed rule-out code
+        # does not hide a later confirmed onset)
+        last_needed = in_year.date.max() + win if len(in_year) else Y0
+        if last_needed > DX_END:
+            raise NotEvaluable(f"confirmation window runs past the end of diagnosis data ({DX_END.date()})")
+        pairs = in_year[["pid", "date"]].merge(d[["pid", "date"]].rename(columns={"date": "nxt"}), on="pid")
+        ok = pairs[(pairs.nxt > pairs.date) & (pairs.nxt <= pairs.date + win)]
+        first = ok.groupby("pid").date.min()
+    else:
+        first = in_year.groupby("pid").date.min()
     p["prevalent"] = p.pid.isin(prior)
     if cfg["prevalent_in_den"] == "exclude":
         p = p[~p.prevalent]
@@ -101,7 +109,7 @@ def compute(data, cfg):
     else:
         mid = pd.Timestamp("2024-07-01")
         den = float(((p.cov_start <= mid) & (p.cov_end >= mid)).sum())
-        unit = "per mid-year person"
+        unit = "per person-year"  # mid-year population x 1 year approximates person-years
     return {"numerator": cases, "denominator": den, "unit": unit, "prevalent_found": len(prior)}
 
 

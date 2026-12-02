@@ -19,7 +19,7 @@ Works for any field: epidemiology and health services (incidence, prevalence, mo
 
 ```
 SKILL.md                         workflow the model follows
-references/framework.md          11 fork dimensions + the mathematics of how forks move a ratio
+references/framework.md          11 fork dimensions, cross-cutting issues, the mathematics of forks
 references/domains/catalog.md    key forks by metric family (health, business, education/social)
 references/sensitivity-pattern.md how to quantify forks on real data
 references/output-template.md    report structure
@@ -27,20 +27,30 @@ scripts/fork_engine.py           generic sensitivity engine (numpy + pandas)
 tests/                           pytest suite, incl. hand-computed known answers
 examples/incidence/              washout, lookback, case confirmation
 examples/churn/                  inactivity threshold, "active" definition, returners
-examples/readmission/            transfers, competing death, censoring, grain
+examples/readmission/            transfers, competing death, censoring, grain (CLI on any admissions file)
 ```
 
 ## Install
 
-- **Claude (claude.ai / desktop)**: upload the folder as a skill (zip it with `SKILL.md` at the top level).
-- **Claude Code**: copy the folder to `~/.claude/skills/metric-definition-advisor/` (personal) or `.claude/skills/` in a project.
+**Claude (claude.ai / desktop app)**: upload a ZIP whose root is the skill folder (see [How to create custom skills](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills)):
+```bash
+git clone https://github.com/eshedlin/metric-definition-advisor.git
+zip -r metric-definition-advisor.zip metric-definition-advisor -x '*/.git/*' '*/.github/*' '*/tests/*' '*/__pycache__/*'
+```
 
-Then ask, for example: *"I have a dispensing file. How should I calculate adherence to statins? Show me how the definition choices change the result."*
+**Claude Code**: clone into your skills folder:
+```bash
+git clone https://github.com/eshedlin/metric-definition-advisor.git ~/.claude/skills/metric-definition-advisor
+# or, for one project: .claude/skills/metric-definition-advisor
+```
+
+Then ask, for example: *"I have a dispensing file. How should I define adherence to statins? Show me how the definition choices change the result."*
 
 ## Use the engine directly
 
 ```python
-from fork_engine import run_forks, to_markdown, rank_markdown
+import sys; sys.path.insert(0, "path/to/metric-definition-advisor/scripts")
+from fork_engine import run_forks, to_markdown, rank_markdown, row_resampler
 
 FORKS = {
     "threshold_days": {"options": [60, 30, 90], "description": "Days without activity that define churn"},
@@ -51,8 +61,8 @@ def compute(data, cfg):
     ...  # your metric under one definition
     return {"numerator": k, "denominator": n}
 
-res = run_forks(data, compute, FORKS, kind="proportion")
-print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))
+res = run_forks(data, compute, FORKS, kind="proportion", bootstrap=500, resample=row_resampler(), seed=1)
+print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))   # ⚠ only if the paired CI excludes 0
 print(rank_markdown(res))
 ```
 
@@ -69,7 +79,7 @@ pytest -q
 python examples/incidence/run_example.py
 python examples/churn/run_example.py
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
-python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date
+python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date --bootstrap 200 --materiality 1
 ```
 
 ## Principles
@@ -82,13 +92,14 @@ python examples/readmission/readmission_sensitivity.py adm.csv --status-col disc
 
 ## Limitations
 
-- Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data. The standalone readmission example reports analytic CIs only.
+- Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data.
+- Sensitivity shows how much a number moves under each definition, not which definition is closer to the truth. That needs validation evidence or design logic, which the skill asks for explicitly.
 - The catalog is a checklist, not a standard. Conventions differ by country, data source and guideline version; verify against the current source you need to match.
 - Example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
 
 ## Contributing
 
-New domains are welcome: add a section to `references/domains/catalog.md` and a runnable example in `examples/` using `scripts/fork_engine.py`. References must be verified against the publisher record.
+See [CONTRIBUTING.md](CONTRIBUTING.md). New domains are welcome: a catalog section plus, ideally, a runnable example built on `scripts/fork_engine.py`, with tests.
 
 ## License
 

@@ -4,8 +4,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from fork_engine import (NotEvaluable, cluster_resampler, poisson_rate_ci, rank_forks,
-                         run_forks, to_markdown, wilson_ci)
+from collections import namedtuple
+
+from fork_engine import (NotEvaluable, cluster_resampler, poisson_count_ci, poisson_rate_ci, rank_forks,
+                         rank_markdown, row_resampler, run_forks, to_markdown, wilson_ci)
 
 
 def test_wilson_known_value():
@@ -83,7 +85,53 @@ def test_unit_change_is_not_compared():
     assert math.isnan(row.delta_abs) and math.isnan(row.delta_rel) and math.isnan(row.delta_denominator)
     assert row.delta_numerator == 0
     assert "unit differs" in row.note
+    assert res.iloc[0].note == ""
     assert rank_forks(res).empty
+
+
+def test_unit_missing_in_baseline_is_an_error():
+    # reviewer repro: baseline without "unit", alternative with it used to mark every row incomparable
+    forks = {"den": {"options": ["a", "b"], "description": ""}}
+
+    def c(d, cfg):
+        out = {"numerator": 5, "denominator": 100}
+        if cfg["den"] == "b":
+            out["unit"] = "per person"
+        return out
+
+    with pytest.raises(ValueError, match="every scenario"):
+        run_forks(None, c, forks)
+
+
+def test_same_unit_everywhere_is_compared():
+    forks = {"den": {"options": ["a", "b"], "description": ""}}
+
+    def c(d, cfg):
+        return {"numerator": 5, "denominator": 100 if cfg["den"] == "a" else 50, "unit": "per PY"}
+
+    res = run_forks(None, c, forks, kind="rate")
+    assert res.iloc[1].delta_abs == pytest.approx(0.05)
+
+
+def test_reserved_keys_and_equal_options_rejected():
+    with pytest.raises(ValueError, match="reserved"):
+        run_forks(None, lambda d, cfg: {"numerator": 1, "denominator": 2, "note": "x"},
+                  {"f": {"options": [1, 2], "description": ""}})
+    with pytest.raises(ValueError, match="compare equal"):
+        run_forks(None, lambda d, cfg: {"numerator": 1, "denominator": 2},
+                  {"f": {"options": [1, True, 0], "description": ""}})
+
+
+def test_zero_baseline_denominator_raises():
+    with pytest.raises(NotEvaluable):
+        run_forks(None, lambda d, cfg: {"numerator": 0, "denominator": 0},
+                  {"f": {"options": [1, 2], "description": ""}})
+
+
+def test_noop_fork_is_flagged():
+    res = run_forks(None, lambda d, cfg: {"numerator": 3, "denominator": 10},
+                    {"f": {"options": [1, 2], "description": ""}})
+    assert "identical to baseline" in res.iloc[1].note
 
 
 def test_invalid_arguments():
@@ -97,21 +145,57 @@ def test_invalid_arguments():
         run_forks(TOY, toy_compute, FORKS, kind="median")
 
 
+def test_poisson_exact_known_values():
+    # Garwood exact limits (published tables)
+    assert poisson_count_ci(1) == pytest.approx((0.0253, 5.5716), abs=1e-4)
+    assert poisson_count_ci(10) == pytest.approx((4.7954, 18.3904), abs=1e-3)
+    lo, hi = poisson_count_ci(1000)
+    assert lo == pytest.approx(938.97, abs=0.1) and hi == pytest.approx(1063.95, abs=0.1)
+
+
 def test_cluster_resampler_dataframe_and_tuple():
     people = pd.DataFrame({"pid": [1, 2, 3]})
-    events = pd.DataFrame({"pid": [1, 1, 2, 3, 3, 3]})
-    rs = cluster_resampler("pid")
-    rng = np.random.default_rng(1)
-    p2, e2 = rs((people, events), rng)
-    assert len(p2) == 3 and p2.pid.is_unique
+    events = pd.DataFrame({"pid": [1, 1, 2, 3, 3, 3], "t": [1, 2, 1, 1, 2, 3]})
     sizes = {1: 2, 2: 1, 3: 3}
-    drawn_sizes = e2.groupby("pid").size()
-    # every resampled person keeps exactly the events of the person it was drawn from
-    assert set(drawn_sizes.index) == set(p2.pid)
-    assert all(s in sizes.values() for s in drawn_sizes)
-    assert len(e2) == drawn_sizes.sum()
-    single = rs(events, np.random.default_rng(2))
-    assert single.pid.nunique() <= 3
+    rs = cluster_resampler("pid")
+    for seed in range(20):
+        p2, e2 = rs((people, events), np.random.default_rng(seed))
+        assert len(p2) == 3                                   # same number of clusters every time
+        assert sorted(p2.pid) == [0, 1, 2]
+        n_ev = e2.groupby("pid").size()
+        assert all(s in sizes.values() for s in n_ev)        # each copy keeps its source's events
+        # rows are ordered by new id and keep each cluster's original order
+        assert e2.pid.is_monotonic_increasing
+        assert all(g.t.is_monotonic_increasing for _, g in e2.groupby("pid"))
+
+
+def test_cluster_resampler_duplicate_draws_stay_contiguous():
+    events = pd.DataFrame({"pid": [7, 7, 7], "t": [1, 2, 3]})
+    out = cluster_resampler("pid")(events, np.random.default_rng(0))   # one id, drawn once
+    assert out.t.tolist() == [1, 2, 3]
+    two = pd.DataFrame({"pid": [1, 1, 2, 2], "t": [1, 2, 1, 2]})
+    rng = np.random.default_rng(0)
+    for _ in range(10):
+        o = cluster_resampler("pid")(two, rng)
+        assert [g.t.tolist() for _, g in o.groupby("pid")] == [[1, 2], [1, 2]]
+
+
+def test_cluster_resampler_anchor_and_dtype_and_namedtuple():
+    people = pd.DataFrame({"pid": [1, 2]})
+    events = pd.DataFrame({"pid": [1, 2, 3, 4, 5]})            # ids 3-5 not in the population
+    p2, _ = cluster_resampler("pid")((people, events), np.random.default_rng(1))
+    assert len(p2) == 2
+    with pytest.raises(TypeError):
+        cluster_resampler("pid")((people, events.astype({"pid": str})), np.random.default_rng(1))
+    NT = namedtuple("NT", "p e")
+    out = cluster_resampler("pid")(NT(people, events), np.random.default_rng(1))
+    assert isinstance(out, NT)
+
+
+def test_row_resampler():
+    df = pd.DataFrame({"x": range(50)})
+    out = row_resampler()(df, np.random.default_rng(0))
+    assert len(out) == 50 and set(out.x) <= set(range(50))
 
 
 def test_bootstrap_paired_delta_and_reproducible():
@@ -129,3 +213,58 @@ def test_bootstrap_paired_delta_and_reproducible():
     assert same.delta_ci_low == 0 and same.delta_ci_high == 0
     assert "bootstrap" in r1.attrs["ci_method"]
     assert (r1.boot_valid == 40).all()
+
+
+def test_bootstrap_failed_baseline_replicates_are_reported():
+    forks = {"f": {"options": ["a", "b"], "description": ""}}
+    calls = {"n": 0}
+
+    def c(d, cfg):
+        calls["n"] += 1
+        if cfg["f"] == "a" and len(d) < 50 and calls["n"] > 2:
+            raise NotEvaluable("small")
+        return {"numerator": int(d.x.sum() % 7), "denominator": 10}
+
+    def rs(d, rng):
+        return d.iloc[: rng.integers(40, 61)]
+
+    df = pd.DataFrame({"x": range(60)})
+    res = run_forks(df, c, forks, bootstrap=30, resample=rs, seed=1)
+    assert (res.delta_boot_valid < 30).all()
+    assert "some bootstrap replicates failed" in res.iloc[1].note
+
+
+def test_materiality_flags_use_uncertainty():
+    df = TOY
+    forks = {"drop_sub": FORKS["drop_sub"]}
+    no_boot = to_markdown(run_forks(df, toy_compute, forks), forks, "t", materiality=0.001)
+    assert "⚠?" in no_boot
+    boot = to_markdown(run_forks(df, toy_compute, forks, bootstrap=50, resample=row_resampler(), seed=2),
+                       forks, "t", materiality=0.001)
+    assert "| drop_sub = True ⚠ |" in boot   # deterministic +2.2 pp shift: CI excludes 0
+
+
+def test_mean_kind_grid_baseline_override_and_rank_markdown():
+    forks = {"trim": {"options": [False, True], "description": ""},
+             "scale": {"options": [1, 2], "description": ""}}
+    x = [3, 5, 8, 1, 40, 2, 6]
+
+    def c(d, cfg):
+        v = sorted(x)[:-1] if cfg["trim"] else x
+        v = [i * cfg["scale"] for i in v]
+        m = sum(v) / len(v)
+        sd = (sum((i - m) ** 2 for i in v) / (len(v) - 1)) ** 0.5
+        return {"value": m, "n": len(v), "sd": sd}
+
+    res = run_forks(None, c, forks, kind="mean", grid=["trim", "scale"], baseline={"scale": 2})
+    assert res.iloc[0].estimate == pytest.approx(2 * sum(x) / 7)
+    assert (res.fork == "grid").sum() == 4
+    md = rank_markdown(res)
+    assert "| scale | 1 |" in md and "nan" not in md
+
+
+def test_ratio_kind_has_no_analytic_ci():
+    res = run_forks(None, lambda d, cfg: {"numerator": 120.0 * cfg["f"], "denominator": 10},
+                    {"f": {"options": [1, 2], "description": ""}}, kind="ratio")
+    assert math.isnan(res.iloc[0].ci_low)
+    assert res.iloc[1].delta_abs == pytest.approx(12.0)

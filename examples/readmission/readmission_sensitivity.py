@@ -1,62 +1,73 @@
 #!/usr/bin/env python3
 """
-Readmission definition sensitivity analysis.
+Readmission definition sensitivity analysis (worked example built on fork_engine).
 
 Computes an N-day readmission rate under a baseline definition, then flips one
-definitional fork at a time (OFAT) and reports rate, numerator, denominator,
-95% Wilson CI and the change vs baseline. Optionally runs a full grid over
-selected forks.
+definitional fork at a time and reports estimate, numerator, denominator, CI and the
+change vs baseline. Optional full grid over selected forks and a cluster bootstrap by
+patient (recommended: admissions of the same patient are correlated).
 
-Input: one row per hospital stay (CSV or Parquet).
+Input: one row per hospital stay (CSV or Parquet; Parquet needs pyarrow).
 Required columns (names mappable via arguments):
     patient_id, admit_date, discharge_date
 Optional columns:
     discharge_status  values mapped with --died-values / --transfer-values / --ama-values
-    planned           1/0 or True/False: the stay was planned (used for the readmission side)
+    planned           1/0, True/False, yes/no: the stay was planned
     death_date        date of death (any place), for post-discharge deaths
 
 Example:
     python readmission_sensitivity.py admissions.csv \
         --patient-col id --admit-col adm_dt --discharge-col dis_dt \
         --status-col dis_type --died-values died --transfer-values transfer \
-        --planned-col elective --death-col dod --window 30 --out results
+        --planned-col elective --death-col dod --window 30 --bootstrap 200 --out results
 
-Notes:
-- Admission-level rows from the same patient are correlated; the Wilson CI is
-  a naive interval. Use cluster/bootstrap methods for inference.
-- Pure pandas/numpy. Runtime is roughly linear in rows; tested on synthetic data.
+Definitions used throughout:
+- Overlapping or nested stays of the same patient are always merged into one episode
+  (they cannot be readmissions of each other). Transfers (index flagged 'transfer' and
+  the next stay starting within --transfer-gap-days) are merged only if chain_transfers.
+- A later episode j is a readmission of index i when it starts on or after i's discharge
+  and (j's admission - i's anchor) is within the window under the boundary rule.
 """
 import argparse
-import itertools
-import math
+import os
 import sys
 
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
+from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
+
 FORKS = {
-    # name: (baseline value, alternative value, description)
-    "boundary": ("le", "lt", "Day-N boundary: <= N days vs < N days"),
-    "chain_transfers": (True, False, "Merge transfers into one episode vs treat each stay separately"),
-    "exclude_inhosp_death": (True, False, "Exclude index stays ending in death vs keep them"),
-    "exclude_ama": (False, True, "Keep vs exclude discharges against medical advice"),
-    "post_discharge_death": ("keep", "exclude", "Deaths within window without readmission: keep as 'no' vs exclude"),
-    "censor_end": (True, False, "Exclude index discharges without full follow-up vs keep"),
-    "readmit_type": ("all", "unplanned", "Count all readmissions vs unplanned only"),
-    "readmit_can_be_index": (True, False, "A readmission can also be a new index vs cannot"),
-    "anchor": ("discharge", "admission", "Window starts at index discharge vs index admission"),
-    "unit": ("admission", "patient", "Rate per index admission vs per patient"),
+    "boundary": {"options": ["le", "lt"], "description": "Window boundary: <= N days vs < N days"},
+    "chain_transfers": {"options": [True, False],
+                        "description": "Merge transfers into one episode vs treat each stay separately"},
+    "exclude_inhosp_death": {"options": [True, False],
+                             "description": "Exclude index episodes ending in death vs keep them"},
+    "exclude_ama": {"options": [False, True],
+                    "description": "Keep vs exclude discharges against medical advice"},
+    "post_discharge_death": {"options": ["keep", "exclude"],
+                             "description": "Deaths within the window without readmission: keep as 'no' vs exclude"},
+    "censor_end": {"options": [True, False],
+                   "description": "Exclude index episodes without full follow-up vs keep them"},
+    "readmit_type": {"options": ["all", "unplanned"], "description": "Count all readmissions vs unplanned only"},
+    "readmit_can_be_index": {"options": [True, False],
+                             "description": "A readmission can also be a new index vs cannot"},
+    "anchor": {"options": ["discharge", "admission"],
+               "description": "Window starts at index discharge vs index admission"},
+    "unit": {"options": ["admission", "patient"],
+             "description": "Per index admission vs per patient (any readmission in the period)"},
 }
 
+EXCL = ["is_readmission", "inhosp_death", "ama", "censored", "post_discharge_death"]
+TRUE_STR = {"1", "true", "yes", "y", "t"}
 
-def wilson(k, n, z=1.96):
-    if n == 0:
-        return (float("nan"), float("nan"))
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return (c - h, c + h)
+
+def parse_flag(col: pd.Series) -> pd.Series:
+    """Robust 0/1, True/False, yes/no parser; blanks -> False."""
+    num = pd.to_numeric(col, errors="coerce")
+    txt = col.astype(str).str.strip().str.lower().isin(TRUE_STR)
+    return (num.fillna(0) != 0) | (num.isna() & txt)
 
 
 def load(args):
@@ -79,28 +90,21 @@ def load(args):
         df["ama"] = s.isin([v.lower() for v in args.ama_values])
     else:
         df["died"] = df["transfer"] = df["ama"] = False
-    if "planned" in df:
-        df["planned"] = df["planned"].astype(str).str.strip().str.lower().isin(["1", "true", "yes", "y", "t"])
-    else:
-        df["planned"] = False
+    df["planned"] = parse_flag(df["planned"]) if "planned" in df else False
     return df
 
 
 def profile(df):
     rows = len(df)
-    bad_dates = int(df["adm"].isna().sum() + df["dis"].isna().sum())
-    neg = int((df["dis"] < df["adm"]).sum())
-    dups = int(df.duplicated(["pid", "adm", "dis"]).sum())
     d = df.sort_values(["pid", "adm", "dis"])
-    prev_dis = d.groupby("pid")["dis"].shift()
-    overlap = int((d["adm"] < prev_dis).sum())
+    prev_max = d.assign(cm=d.groupby("pid")["dis"].cummax()).groupby("pid")["cm"].shift()
     out = {
         "rows": rows,
         "patients": int(df["pid"].nunique()),
-        "unparseable_or_missing_dates": bad_dates,
-        "discharge_before_admission": neg,
-        "exact_duplicate_stays": dups,
-        "overlapping_stays": overlap,
+        "unparseable_or_missing_dates": int(df["adm"].isna().sum() + df["dis"].isna().sum()),
+        "discharge_before_admission": int((df["dis"] < df["adm"]).sum()),
+        "exact_duplicate_stays": int(df.duplicated(["pid", "adm", "dis"]).sum()),
+        "overlapping_or_nested_stays": int((d["adm"] < prev_max).sum()),
         "first_admission": str(df["adm"].min().date()) if rows else "",
         "last_discharge": str(df["dis"].max().date()) if rows else "",
         "status_died": int(df["died"].sum()),
@@ -117,41 +121,39 @@ def clean(df):
     df = df.dropna(subset=["adm", "dis"])
     df = df[df["dis"] >= df["adm"]]
     df = df.drop_duplicates(["pid", "adm", "dis"])
-    return df.sort_values(["pid", "adm", "dis"]).reset_index(drop=True)
+    return df.sort_values(["pid", "adm", "dis"], kind="stable").reset_index(drop=True)
 
 
 def build_episodes(df, chain, gap_days, has_status):
-    """Merge stays linked by transfer into one episode."""
-    if not chain:
-        e = df.copy()
-        e["planned_first"] = e["planned"]
-        return e
-    d = df.copy()
-    prev_dis = d.groupby("pid")["dis"].shift()
-    prev_transfer = d.groupby("pid")["transfer"].shift().astype("boolean").fillna(False).astype(bool)
-    gap = (d["adm"] - prev_dis).dt.days
-    linked = gap.notna() & (gap <= gap_days) & (gap >= 0)
-    if has_status:
-        linked &= prev_transfer
-    d["ep"] = (~linked).cumsum()
-    g = d.groupby("ep", sort=False)
-    e = g.agg(
-        pid=("pid", "first"),
-        adm=("adm", "first"),
-        dis=("dis", "max"),
-        died=("died", "last"),
-        transfer=("transfer", "last"),
-        ama=("ama", "last"),
-        planned_first=("planned", "first"),
-        **({"dod": ("dod", "first")} if "dod" in d else {}),
-    ).reset_index(drop=True)
-    return e
+    """Merge overlapping/nested stays always; merge transfers only if chain."""
+    d = df.sort_values(["pid", "adm", "dis"], kind="stable").reset_index(drop=True)
+    g = d.groupby("pid", sort=False)
+    prev_max_dis = d.assign(cm=g["dis"].cummax()).groupby("pid", sort=False)["cm"].shift()
+    same_pid = d["pid"].eq(d["pid"].shift())
+    overlap = same_pid & (d["adm"] < prev_max_dis)
+    link = overlap
+    if chain:
+        gap = (d["adm"] - prev_max_dis).dt.days
+        prev_transfer = g["transfer"].shift().astype("boolean").fillna(False).astype(bool)
+        t_link = same_pid & gap.notna() & (gap >= 0) & (gap <= gap_days)
+        if has_status:
+            t_link &= prev_transfer
+        link = link | t_link
+    d["ep"] = (~link).cumsum()
+    agg = dict(pid=("pid", "first"), adm=("adm", "min"), dis=("dis", "max"), died=("died", "any"),
+               transfer=("transfer", "last"), ama=("ama", "last"), planned_first=("planned", "first"))
+    if "dod" in d:
+        agg["dod"] = ("dod", "first")
+    return d.groupby("ep", sort=False).agg(**agg).reset_index(drop=True)
 
 
 def compute(df, cfg, window, data_end, gap_days, has_status):
     e = build_episodes(df, cfg["chain_transfers"], gap_days, has_status)
-    e = e.sort_values(["pid", "adm"]).reset_index(drop=True)
+    e = e.sort_values(["pid", "adm"], kind="stable").reset_index(drop=True)
     inclusive = cfg["boundary"] == "le"
+
+    def within(days):
+        return 0 <= days <= window if inclusive else 0 <= days < window
 
     pid = e["pid"].to_numpy()
     adm = e["adm"].to_numpy("datetime64[D]")
@@ -160,76 +162,66 @@ def compute(df, cfg, window, data_end, gap_days, has_status):
     ama = e["ama"].to_numpy(bool)
     planned = e["planned_first"].to_numpy(bool)
     dod = e["dod"].to_numpy("datetime64[D]") if "dod" in e else None
-    end = np.datetime64(data_end, "D")
+    end = np.datetime64(pd.Timestamp(data_end).date(), "D")
+
+    def anchor_of(i):
+        return dis[i] if cfg["anchor"] == "discharge" else adm[i]
+
+    def is_readmission(i, j):
+        """Shared predicate: episode j counts as a readmission of index i."""
+        if adm[j] < dis[i]:
+            return False
+        if cfg["readmit_type"] == "unplanned" and planned[j]:
+            return False
+        return within(int((adm[j] - anchor_of(i)).astype(int)))
 
     n = len(e)
     is_index = np.zeros(n, bool)
     readm = np.zeros(n, bool)
-    excluded_reason = np.array([""] * n, dtype=object)
+    excl = dict.fromkeys(EXCL, 0)
 
     starts = np.r_[0, np.flatnonzero(pid[1:] != pid[:-1]) + 1, n]
     for a, b in zip(starts[:-1], starts[1:]):
-        last_index_anchor = None
+        last_index = None
         for i in range(a, b):
-            anchor = dis[i] if cfg["anchor"] == "discharge" else adm[i]
-            # is this stay a readmission of the most recent index?
-            if not cfg["readmit_can_be_index"] and last_index_anchor is not None:
-                dd = (adm[i] - last_index_anchor).astype(int)
-                counts_as_readm = not (cfg["readmit_type"] == "unplanned" and planned[i])
-                if counts_as_readm and (dd <= window if inclusive else dd < window) and dd >= 0:
-                    excluded_reason[i] = "is_readmission"
-                    continue
-            # eligibility
+            if not cfg["readmit_can_be_index"] and last_index is not None and is_readmission(last_index, i):
+                excl["is_readmission"] += 1
+                continue
             if cfg["exclude_inhosp_death"] and died[i]:
-                excluded_reason[i] = "inhosp_death"
+                excl["inhosp_death"] += 1
                 continue
             if cfg["exclude_ama"] and ama[i]:
-                excluded_reason[i] = "ama"
+                excl["ama"] += 1
                 continue
-            if cfg["censor_end"] and (anchor + np.timedelta64(window, "D")) > end:
-                excluded_reason[i] = "censored"
+            if cfg["censor_end"] and (anchor_of(i) + np.timedelta64(window, "D")) > end:
+                excl["censored"] += 1
                 continue
-            # look for a qualifying readmission
             hit = False
             for j in range(i + 1, b):
-                dd = (adm[j] - anchor).astype(int)
-                if dd < 0:
-                    continue
-                if dd > window:
+                if int((adm[j] - anchor_of(i)).astype(int)) > window:
                     break
-                if not inclusive and dd >= window:
+                if is_readmission(i, j):
+                    hit = True
                     break
-                if cfg["anchor"] == "admission" and adm[j] <= dis[i]:
-                    continue
-                if cfg["readmit_type"] == "unplanned" and planned[j]:
-                    continue
-                hit = True
-                break
             if (not hit and cfg["post_discharge_death"] == "exclude" and dod is not None
-                    and not np.isnat(dod[i])):
-                dd = (dod[i] - anchor).astype(int)
-                if 0 <= dd <= window:
-                    excluded_reason[i] = "post_discharge_death"
-                    continue
+                    and not np.isnat(dod[i]) and within(int((dod[i] - anchor_of(i)).astype(int)))):
+                excl["post_discharge_death"] += 1
+                continue
             is_index[i] = True
             readm[i] = hit
-            last_index_anchor = anchor
+            last_index = i
 
     if cfg["unit"] == "admission":
-        num, den = int(readm.sum()), int(is_index.sum())
+        num, den, unit = int(readm.sum()), int(is_index.sum()), "per index admission"
     else:
-        t = pd.DataFrame({"pid": pid[is_index], "r": readm[is_index]})
-        per = t.groupby("pid")["r"].any()
-        num, den = int(per.sum()), int(len(per))
-    excl = pd.Series(excluded_reason[excluded_reason != ""]).value_counts().to_dict()
-    return num, den, len(e), excl
+        per = pd.Series(readm[is_index]).groupby(pid[is_index]).any()
+        num, den, unit = int(per.sum()), int(len(per)), "per patient"
+    out = {"numerator": num, "denominator": den, "unit": unit, "episodes": n}
+    out.update({f"excl_{k}": v for k, v in excl.items()})
+    return out
 
 
-def fmt_pct(x):
-    return "" if x is None or (isinstance(x, float) and math.isnan(x)) else f"{100 * x:.2f}%"
-
-
-def main():
+def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("input")
     p.add_argument("--patient-col", default="patient_id")
@@ -250,89 +242,73 @@ def main():
                    help="Override baseline, e.g. --set readmit_type=unplanned unit=patient")
     p.add_argument("--grid", nargs="*", default=[], metavar="FORK",
                    help="Also run the full grid over these forks (keep to 2-4)")
+    p.add_argument("--bootstrap", type=int, default=0, help="Cluster bootstrap resamples by patient")
+    p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--materiality", type=float, help="Change (in percentage points) that matters")
     p.add_argument("--out", help="Prefix for output files (.csv and .md)")
-    args = p.parse_args()
+    return p.parse_args(argv)
 
+
+def main(argv=None):
+    args = parse_args(argv)
     raw = load(args)
     prof = profile(raw)
     df = clean(raw)
+    if df.empty:
+        sys.exit("No valid stays after cleaning.")
     has_status = args.status_col is not None
     data_end = args.data_end or str(df["dis"].max().date())
 
-    base = {k: v[0] for k, v in FORKS.items()}
-    for s in args.set:
-        k, v = s.split("=", 1)
-        if k not in FORKS:
-            sys.exit(f"Unknown fork {k}. Choose from {list(FORKS)}")
-        options = FORKS[k][:2]
-        base[k] = next((o for o in options if str(o).lower() == v.lower()), None)
-        if base[k] is None:
-            sys.exit(f"Invalid value for {k}: {v}. Options: {options}")
-
-    # Forks that cannot be evaluated with the available columns
     unavailable = {}
     if not has_status:
-        for k in ("exclude_inhosp_death", "exclude_ama"):
-            unavailable[k] = "no status column"
-        unavailable["chain_transfers"] = "no status column: transfers merged by gap rule only"
+        unavailable["exclude_inhosp_death"] = "no status column"
+        unavailable["exclude_ama"] = "no status column"
     if not args.planned_col:
         unavailable["readmit_type"] = "no planned column"
     if not args.death_col:
         unavailable["post_discharge_death"] = "no death date column"
+    forks = {k: v for k, v in FORKS.items() if k not in unavailable}
 
-    rows = []
+    baseline = {}
+    for s in args.set:
+        if "=" not in s:
+            sys.exit(f"--set expects FORK=VALUE, got '{s}'")
+        k, v = s.split("=", 1)
+        if k in unavailable:
+            sys.exit(f"Cannot set {k}: {unavailable[k]}")
+        if k not in forks:
+            sys.exit(f"Unknown fork '{k}'. Choose from {list(forks)}")
+        match = [o for o in forks[k]["options"] if str(o).lower() == v.lower()]
+        if not match:
+            sys.exit(f"Invalid value for {k}: {v}. Options: {forks[k]['options']}")
+        baseline[k] = match[0]
+    for g in args.grid:
+        if g not in forks:
+            sys.exit(f"Unknown or unavailable grid fork '{g}'. Choose from {list(forks)}")
 
-    def run(label, fork, value, cfg):
-        num, den, n_ep, excl = compute(df, cfg, args.window, data_end, args.transfer_gap_days, has_status)
-        r = num / den if den else float("nan")
-        lo, hi = wilson(num, den)
-        rows.append(dict(scenario=label, fork=fork, value=str(value), numerator=num, denominator=den,
-                         rate=r, ci_low=lo, ci_high=hi, episodes=n_ep,
-                         exclusions="; ".join(f"{k}={v}" for k, v in sorted(excl.items()))))
+    def c(d, cfg):
+        return compute(d, cfg, args.window, data_end, args.transfer_gap_days, has_status)
 
-    run("BASELINE", "", "", base)
-    for k, (b, alt, _) in FORKS.items():
-        if k in unavailable and k != "chain_transfers":
-            continue
-        cfg = dict(base)
-        cfg[k] = alt if base[k] == b else b
-        run(f"flip {k}", k, cfg[k], cfg)
-    for combo in itertools.product(*[FORKS[k][:2] for k in args.grid]) if args.grid else []:
-        cfg = dict(base)
-        cfg.update(dict(zip(args.grid, combo)))
-        run("grid " + ", ".join(f"{k}={v}" for k, v in zip(args.grid, combo)), "grid", "", cfg)
+    try:
+        res = run_forks(df, c, forks, baseline=baseline, grid=args.grid or None, kind="proportion",
+                        bootstrap=args.bootstrap, resample=cluster_resampler("pid"), seed=args.seed)
+    except NotEvaluable as e:
+        sys.exit(str(e))
 
-    res = pd.DataFrame(rows)
-    b = res.loc[0]
-    res["delta_pp"] = 100 * (res["rate"] - b["rate"])
-    res["delta_rel"] = res["rate"] / b["rate"] - 1
-    res["delta_num"] = res["numerator"] - b["numerator"]
-    res["delta_den"] = res["denominator"] - b["denominator"]
-
-    lines = [f"# Readmission sensitivity ({args.window}-day window)", "",
-             f"Data end used for censoring: {data_end}", "",
-             "## Data profile", ""]
+    lines = [f"Data end used for censoring: {data_end}", "", "## Data profile", ""]
     lines += [f"- {k}: {v}" for k, v in prof.items()]
-    lines += ["", "## Baseline definition", ""]
-    lines += [f"- {k} = {base[k]}  ({FORKS[k][2]})" for k in FORKS]
     if unavailable:
         lines += ["", "## Forks not evaluable with these columns", ""]
         lines += [f"- {k}: {v}" for k, v in unavailable.items()]
-    lines += ["", "## Results", "",
-              "| Scenario | Rate | 95% CI (naive) | Num | Den | Δ pp | Δ rel | Δ num | Δ den |",
-              "|---|---|---|---|---|---|---|---|---|"]
-    for _, r in res.iterrows():
-        lines.append(f"| {r.scenario}{' = ' + r.value if r.value else ''} | {fmt_pct(r.rate)} | "
-                     f"{fmt_pct(r.ci_low)}–{fmt_pct(r.ci_high)} | {r.numerator} | {r.denominator} | "
-                     f"{r.delta_pp:+.2f} | {100 * r.delta_rel:+.1f}% | {r.delta_num:+d} | {r.delta_den:+d} |")
-    lines += ["", "## Exclusions by scenario", ""]
-    lines += [f"- {r.scenario}: {r.exclusions or 'none'}" for _, r in res.iterrows()]
-    md = "\n".join(lines)
+    mat = args.materiality / 100 if args.materiality is not None else None
+    md = (to_markdown(res, forks, f"{args.window}-day readmission: definition sensitivity", materiality=mat)
+          + "\n\n" + rank_markdown(res) + "\n\n" + "\n".join(lines))
     print(md)
     if args.out:
         res.to_csv(args.out + ".csv", index=False)
         with open(args.out + ".md", "w", encoding="utf-8") as f:
             f.write(md + "\n")
+    return res
 
 
 if __name__ == "__main__":
