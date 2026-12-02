@@ -49,6 +49,7 @@ examples/incidence/              washout, lookback, case confirmation (synthetic
 examples/churn/                  inactivity threshold, churn month, returners (synthetic)
 examples/readmission/            transfers, competing death, censoring, grain (synthetic; CLI on any admissions file)
 examples/repeat_purchase/        real data (CDNOW): repeat purchase rate, rationale, inventory, two purposes
+examples/diabetes_readmission/   real data (UCI, 130 US hospitals): 30-day readmission, three purposes
 ```
 
 ## Install
@@ -119,6 +120,8 @@ python examples/readmission/readmission_sensitivity.py adm.csv --status-col disc
     --planned-col planned --death-col death_date --bootstrap 100 --materiality 1 --report out_readm   # ~8 min
 pip install lifetimes   # ships the CDNOW data
 python examples/repeat_purchase/run_example.py 1000 out_repeat                         # ~10 min
+# download diabetic_data.csv from the UCI page linked in examples/diabetes_readmission/README.md
+python examples/diabetes_readmission/run_example.py diabetic_data.csv 1000 out_diabetes  # ~25 min
 ```
 
 ## Principles
@@ -134,7 +137,7 @@ python examples/repeat_purchase/run_example.py 1000 out_repeat                  
 - Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data.
 - Sensitivity shows how much a number moves under each definition, not which definition is closer to the truth. That needs validation evidence or design logic, which the skill asks for explicitly.
 - The catalog is a checklist, not a standard. Conventions differ by country, data source and guideline version; verify against the current source you need to match.
-- Except for the CDNOW example, example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
+- Except for the CDNOW and diabetes examples, example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
 
 ## Contributing
 

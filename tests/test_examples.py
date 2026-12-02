@@ -50,3 +50,20 @@ def test_examples_follow_the_complete_pattern(script, tmp_path):
     assert "'warnings': []" in out
     md = open(tmp_path / "report.md", encoding="utf-8").read()
     assert "Missing: no rationale" not in md and "differs from the reference in" in md
+
+
+def test_diabetes_example_metadata_is_valid():
+    """The data are not shipped; check the rationale and inventory the example uses."""
+    import importlib.util
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    spec = importlib.util.spec_from_file_location(
+        "diabetes_rationale", os.path.join(ROOT, "examples", "diabetes_readmission", "rationale.py"))
+    rationale = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rationale)
+    from fork_engine import CROSS_CUTTING, DIMENSIONS, STATUS
+    assert set(rationale.PURPOSES) == {"burden", "quality", "risk"}
+    for it in rationale.INVENTORY:
+        assert it["status"] in STATUS and it["dimension"] in {**DIMENSIONS, **CROSS_CUTTING}
+    for fork, r in rationale.R.items():
+        for k, v in r.get("recommend", {}).items():
+            assert k in rationale.PURPOSES, (fork, k)

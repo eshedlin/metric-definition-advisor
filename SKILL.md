@@ -68,7 +68,7 @@ Write one sentence: *"The metric is meant to estimate ___ among ___ during ___, 
 - `references/framework.md` (always): the fork dimensions, how forks move a ratio, cross-cutting issues.
 - `references/domains/catalog.md`: find the metric family and use its forks as a starting checklist, then still walk every framework dimension: the catalog is never exhaustive. If the metric is not there, derive the forks from the framework and say so.
 - `references/sensitivity-pattern.md` (data mode): the engine API.
-- Complete worked examples to copy: `examples/repeat_purchase/` (real data) and `examples/readmission/`. They illustrate the pattern; they are not the scope of the skill.
+- Complete worked examples to copy: `examples/repeat_purchase/` and `examples/diabetes_readmission/` (real data) and `examples/readmission/`. They illustrate the pattern; they are not the scope of the skill.
 
 ### Step 3. Enumerate the forks, the inventory and the rationale
 For each fork: options, **mechanism** (numerator, denominator, or both, and for whom), **expected direction**, what determines **magnitude**, and which **purpose** each option serves.
