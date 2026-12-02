@@ -33,6 +33,7 @@ Using the paired CI of each change and the materiality m:
 - Indeterminate: CI overlaps ±m. Say what would resolve it (more data, validation).
 - Negligible: CI entirely within ±m. Can be settled by convention.
 State B; classes near a boundary can flip with bootstrap noise.
+Aggregate or planning mode (no paired CI): report the point change vs m, labelled "uncertainty not assessed", as the engine does; do not force a class.
 
 ## 6. What sensitivity does and does not show
 Which options are known to be closer to the truth (validation evidence, design logic)

@@ -118,7 +118,7 @@ def poisson_rate_ci(k: float, t: float, level: float = 0.95):
     """
     if not t:
         return (math.nan, math.nan)
-    if abs(k - round(k)) > 1e-9:
+    if not math.isfinite(k) or abs(k - round(k)) > 1e-9:
         return (math.nan, math.nan)
     lo, hi = poisson_count_ci(int(round(k)), level)
     return (lo / t, hi / t)
@@ -277,7 +277,9 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         est = _estimate(out, kind)
         lo, hi = _analytic_ci(out, kind, level)
         row.update(estimate=est, ci_low=lo, ci_high=hi)
-        if kind in ("proportion", "rate") and abs(out["numerator"] - round(out["numerator"])) > 1e-9:
+        num = out.get("numerator")
+        if (kind in ("proportion", "rate") and num is not None and math.isfinite(num)
+                and abs(num - round(num)) > 1e-9):
             row.update(ci_low=math.nan, ci_high=math.nan,
                        note="non-integer numerator: analytic CI not valid, use bootstrap")
         row.update(out)

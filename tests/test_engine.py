@@ -342,3 +342,11 @@ def test_non_integer_proportion_numerator_and_bootstrap_note():
     res_b = run_forks(df, lambda d, cfg: {"numerator": 3.5, "denominator": 10 * cfg["f"]}, forks,
                       bootstrap=10, resample=row_resampler(), seed=0)
     assert "bootstrap CI shown" in res_b.iloc[0].note and "use bootstrap" not in res_b.iloc[0].note
+
+
+def test_nan_numerator_in_a_scenario_does_not_crash():
+    forks = {"f": {"options": [1, 2], "description": ""}}
+    for kind in ("proportion", "rate"):
+        res = run_forks(None, lambda d, cfg: {"numerator": 3 if cfg["f"] == 1 else float("nan"),
+                                              "denominator": 10}, forks, kind=kind)
+        assert math.isnan(res.iloc[1].estimate)
