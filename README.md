@@ -12,7 +12,7 @@ Example (synthetic churn data, change vs a 9.2% baseline, paired 95% cluster-boo
 |---|---|---|
 | Inactivity threshold 30 instead of 60 days | +10.4 pp (+9.0 to +11.7) | material |
 | Quick returners not counted as churn | −3.4 pp (−4.0 to −2.9) | material |
-| Churn assigned to month of last activity | −1.8 pp (−2.9 to −0.6) | indeterminate |
+| Churn assigned to month of last activity | −0.2 pp (−1.3 to +1.0) | indeterminate |
 | New customers in the denominator | −0.7 pp (−0.8 to −0.6) | negligible |
 
 ## What you get

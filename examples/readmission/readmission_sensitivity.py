@@ -21,6 +21,10 @@ Example:
         --status-col dis_type --died-values died --transfer-values transfer \
         --planned-col elective --death-col dod --window 30 --bootstrap 200 --out results
 
+Runtime: one definition takes about 2 s per 100,000 patients (pure Python loop), so the
+bootstrap costs roughly B x scenarios x that. Progress is printed to stderr. For large files,
+explore with a small B or a random subsample of patients first.
+
 Definitions used throughout:
 - Overlapping or nested stays of the same patient are always merged into one episode
   (they cannot be readmissions of each other). Transfers (index flagged 'transfer' and
@@ -329,7 +333,8 @@ def main(argv=None):
 
     try:
         res = run_forks(df, c, forks, baseline=baseline, grid=args.grid or None, kind="proportion",
-                        bootstrap=args.bootstrap, resample=cluster_resampler("pid"), seed=args.seed)
+                        bootstrap=args.bootstrap, resample=cluster_resampler("pid"), seed=args.seed,
+                        progress=args.bootstrap > 0)
     except NotEvaluable as e:
         sys.exit(str(e))
 
