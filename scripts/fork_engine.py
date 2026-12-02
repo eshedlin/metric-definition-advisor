@@ -578,7 +578,16 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
             flag = f" [{cls}]" if cls else ""
         ci = ("" if _isnan(r.ci_low) or res.attrs.get("few_clusters") else
               f"{_fmt(r.ci_low, kind, rate_scale, rate_unit)} to {_fmt(r.ci_high, kind, rate_scale, rate_unit)}")
-        cells = [f"{r.scenario}{flag}", _fmt(r.estimate, kind, rate_scale, rate_unit), ci]
+        other_u = ("unit" in res and isinstance(r.get("unit"), str) and isinstance(res.iloc[0].get("unit"), str)
+                   and r.get("unit") != res.iloc[0].get("unit"))
+        if other_u:                    # a different quantity: unscaled, with its unit
+            pct_o = kind == "proportion"
+            est_c = _other_unit(r.estimate, r.unit, pct_o)
+            ci = "" if _isnan(r.ci_low) or res.attrs.get("few_clusters") else \
+                f"{_plain(r.ci_low, pct_o)} to {_plain(r.ci_high, pct_o)}"
+        else:
+            est_c = _fmt(r.estimate, kind, rate_scale, rate_unit)
+        cells = [f"{r.scenario}{flag}", est_c, ci]
         if has_nd:
             if _isnan(r.get("numerator")):
                 cells += ["", "", "", ""]
@@ -650,6 +659,12 @@ _TXT = {
         "no_threshold": "Changes compared without a materiality threshold (set one to classify them)",
         "no_m": "No materiality threshold set: decisions are listed by size but not classified",
         "m_basis": "basis", "m_nobasis": "basis not stated",
+        "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
+        "also_decided": "Also decided (a different quantity, not compared)",
+        "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
+        "boot": "percentile bootstrap, {b} resamples, paired across scenarios", "clusters": "{k} clusters",
+        "warn50": "fewer than 50 clusters: intervals tend to be too narrow and classes anti-conservative",
+        "analytic": "analytic CI, assumes independent units", "no_ci": "no CI without a bootstrap",
         "same_as_ref": "same as the reference definition",
         "differs": "differs from the reference in",
         "defaulted": "no recommendation recorded, reference used for",
@@ -693,6 +708,12 @@ _TXT = {
         "no_threshold": "שינויים שהושוו בלי סף מהותיות, וצריך לקבוע סף כדי לסווג אותם",
         "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
+        "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
+        "also_decided": "הוחלט גם (מדד אחר, לא מושווה)",
+        "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
+        "boot": "bootstrap אחוזוני, {b} דגימות, מזווגות בין התרחישים", "clusters": "{k} אשכולות",
+        "warn50": "פחות מ-50 אשכולות: רווחי הסמך נוטים להיות צרים מדי והסיווג מקל מדי",
+        "analytic": "רווח סמך אנליטי, בהנחה של יחידות בלתי תלויות", "no_ci": "אין רווח סמך בלי bootstrap",
         "same_as_ref": "זהה להגדרת הייחוס",
         "differs": "שונה מהייחוס ב",
         "defaulted": "לא נרשמה המלצה, ולכן נלקח הייחוס עבור",
@@ -825,6 +846,14 @@ def _recommend(forks, f, purpose):
     return v, ""
 
 
+def _rec_meta(forks, f, purpose):
+    """(basis, certainty) recorded with a recommendation, or ('', '')."""
+    v = forks.get(f, {}).get("recommend", {}).get(purpose)
+    if isinstance(v, dict):
+        return _pick(v.get("basis", "")) or "", _pick(v.get("certainty", "")) or ""
+    return "", ""
+
+
 def recommended_config(forks: dict, purpose: str, base: dict) -> dict:
     """Configuration recommended for a purpose: each fork's recommendation, else the reference."""
     return {f: (_recommend(forks, f, purpose)[0] if _recommend(forks, f, purpose)[0] is not None else base[f])
@@ -846,7 +875,13 @@ def estimate_config(data, compute: Callable, cfg: dict, kind: str = "proportion"
         return math.nan, math.nan, math.nan, None
     est = _estimate(out, kind)
     lo, hi = _analytic_ci(out, kind, level)
+    num = out.get("numerator")
+    if (kind in ("proportion", "rate") and num is not None and math.isfinite(num)
+            and abs(num - round(num)) > 1e-9):
+        lo = hi = math.nan             # analytic CI not valid for a non-integer count
+        info["note"] = "non-integer numerator: analytic CI not valid, use bootstrap"
     if bootstrap and resample is not None:
+        info.pop("note", None)
         rng = np.random.default_rng(seed)
         vals = []
         for _ in range(bootstrap):
@@ -919,13 +954,20 @@ def _dnum(x, scale, pct, nd=None):
         if round(v, nd) == 0:
             v = 0.0
         return f"{v:+.{nd}f} {pp}"
+    if nd is not None:
+        return f"{x * scale:+.{nd}f}"
     return f"{x * scale:+.3g}"
 
 
 def _dci(d, lo, hi, scale, pct, T):
     """Change with its CI, all with the same number of decimals."""
-    vals = [abs(100 * v) for v in (d, lo, hi) if not _isnan(v)]
-    nd = 2 if vals and min(vals) < 0.1 and max(vals) < 1 else 1
+    if pct:
+        vals = [abs(100 * v) for v in (d, lo, hi) if not _isnan(v)]
+        nd = 2 if vals and min(vals) < 0.1 and max(vals) < 1 else 1
+    else:                              # three significant digits of the largest, same decimals for all
+        vals = [abs(v * scale) for v in (d, lo, hi) if not _isnan(v)]
+        big = max(vals) if vals else 0
+        nd = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
     out = _dnum(d, scale, pct, nd)
     if not _isnan(lo):
         out += f" ({_dnum(lo, scale, pct, nd)} {T['to']} {_dnum(hi, scale, pct, nd)})"
@@ -979,6 +1021,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
     inventory, the decision tree, references.
     """
     _LANG[0] = _check_lang(lang)
+    _validate_inventory(forks, inventory)
     T = _TXT[lang]
     kind = res.attrs.get("kind", "proportion")
     level = res.attrs.get("level", 0.95)
@@ -1031,15 +1074,27 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         dflt = [_question(forks, f) for f in forks if _recommend(forks, f, k)[0] is None]
         if dflt:
             L.append(f"  - {T['defaulted']}: " + "; ".join(dflt))
+        low = [_question(forks, f) for f in forks if str(_rec_meta(forks, f, k)[1]).strip().lower() in ("low", "נמוכה")]
+        if low:
+            L.append(f"  - {T['low_cert']}: " + "; ".join(low))
     L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high)}")
+    nc = rk[rk.group == "not_compared"]
+    if not nc.empty:
+        items = []
+        for _, r in nc.iterrows():
+            u = r.get("unit") if "unit" in r else None
+            items.append(f"{_qa(r.question, r.alternative)} {_other_unit(r.estimate, u, pct) if isinstance(u, str) else _num(r.estimate, scale, pct)}")
+        L.append(f"- **{T['also_decided']}**: " + "; ".join(items))
     if purposes:
         if len(rec_vals) > 1 and _num(min(rec_vals), scale, pct) != _num(max(rec_vals), scale, pct):
             L.append(f"- **{T['range']}**: {_num(min(rec_vals), scale, pct)} {T['to']} {_num(max(rec_vals), scale, pct)}{sfx}")
     else:
         rel = rk[rk.group.isin(["material", "indeterminate", "point_only", "no_threshold"])]
         ests = [base.estimate] + rel.estimate.dropna().tolist()
+        classified = rel.group.isin(["material", "indeterminate"]).any()
         if len(ests) > 1:
-            L.append(f"- **{T['range_all']}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
+            lab_r = T["range_all"] if classified else T["range_nc"]
+            L.append(f"- **{lab_r}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
     mat_f = set(rk.loc[rk.group == "material", "fork"])
     ind_f = set(rk.loc[rk.group == "indeterminate", "fork"]) - mat_f
     pt_f = set(rk.loc[rk.group == "point_only", "fork"]) - mat_f - ind_f
@@ -1050,13 +1105,23 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         cnt = f"- **{T['n_matter']}**: {len(mat_f)}; **{T['n_unres']}**: {len(ind_f)}"
         if pt_f:
             cnt += f"; **{T['n_point']}**: {len(pt_f)}"
-        cnt += f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}{sfx} ({T['m_basis']}: {mn})"
+        cnt += (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}{sfx} "
+                + (f"({T['m_basis']}: {mn})" if materiality_note else f"({T['m_nobasis']})"))
         L.append(cnt)
-    method = res.attrs.get("ci_method", "")
-    if few:
-        L.append(f"- **{T['uncert']}**: {method}; {T['few_note']}")
-    elif method:
-        L.append(f"- **{T['uncert']}**: {method}" + (f"; {T['per_dec']}" if materiality is not None else ""))
+    B = res.attrs.get("bootstrap", 0)
+    k_cl = res.attrs.get("n_clusters")
+    if B:
+        parts = [T["boot"].format(b=B)] + ([T["clusters"].format(k=k_cl)] if k_cl is not None else [])
+        if few:
+            parts.append(T["few_note"])
+        else:
+            if k_cl is not None and k_cl < WARN_CLUSTERS:
+                parts.append(T["warn50"])
+            if materiality is not None:
+                parts.append(T["per_dec"])
+    else:
+        parts = [T["analytic"] if kind not in ("ratio", "statistic") else T["no_ci"]]
+    L.append(f"- **{T['uncert']}**: " + "; ".join(parts))
     if plot_path:
         L += ["", f"![]({plot_path})"]
 
@@ -1099,7 +1164,10 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         recs = [(k, *_recommend(forks, f, k)) for k in purposes]
         recs = [x for x in recs if x[1] is not None]
         for k, o, why in recs:
-            out.append(f"- **{T['rec_for']} {purposes[k]}**: {_olabel(forks, f, o)}." + (f" {why}" if why else ""))
+            b_, c_ = _rec_meta(forks, f, k)
+            meta = "; ".join(x for x in ((f"{T['basis_w']}: {b_}" if b_ else ""), (f"{T['certainty']}: {c_}" if c_ else "")) if x)
+            out.append(f"- **{T['rec_for']} {purposes[k]}**: {_olabel(forks, f, o)}." + (f" {why}" if why else "")
+                       + (f" ({meta})" if meta else ""))
         conv = _pick(forks.get(f, {}).get("convention", ""))
         if conv:
             out.append(f"- **{T['convention']}**: {conv}")
@@ -1169,8 +1237,10 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                     later_cards.append(f)
                     carded.add(f)
     put_tree()
+    if later_cards:
+        L += ["", f"## {T['why_header']}: {T['not_compared'].lower() if lang == 'en' else T['not_compared']}"]
     for f in later_cards:
-        L += [""] + card(f, rk[rk.fork == f], head="##")
+        L += [""] + card(f, rk[rk.fork == f], head="###")
     inv_ne = [it for it in (inventory or []) if it.get("status") == "not_evaluable"]
     if not_checkable or inv_ne:
         L += ["", f"## {T['not_checkable']}", ""] + [f"- {x}" for x in (not_checkable or [])]
@@ -1584,9 +1654,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     for f, paths in by_f.items():
         common = {k: v for k, v in paths[0].items() if all(p.get(k) == v for p in paths)}
         if common or not any(paths):
-            where = "; ".join(_olabel(forks, k, v) for k, v in common.items())
+            where = "; ".join(_qa(_question(forks, k), _olabel(forks, k, v)) for k, v in common.items())
         else:                          # no shared condition: list each path's condition
-            alts = list(dict.fromkeys("; ".join(_olabel(forks, k, v) for k, v in p.items()) for p in paths))
+            alts = list(dict.fromkeys("; ".join(_qa(_question(forks, k), _olabel(forks, k, v)) for k, v in p.items())
+                                      for p in paths))
             where = f" {T['or']} ".join(f"[{a}]" for a in alts)
         irr_where.append((f, where))
     for f, where in dict.fromkeys(irr_where):
@@ -1648,6 +1719,14 @@ def _untranslated(forks, purposes, inventory, lang):
             out.append(where)
     for n, f in forks.items():
         chk(f"{n}.question", f.get("question"))
+        lab = f.get("labels") or {}
+        if isinstance(lab, dict) and any(k in lab for k in _TXT) and all(isinstance(v, dict) for v in lab.values()):
+            for o in f.get("options", []):
+                if o not in (lab.get(lang) or {}):
+                    out.append(f"{n}.labels[{lang}][{o!r}]")
+        elif isinstance(lab, dict):
+            for o, v in lab.items():
+                chk(f"{n}.labels[{o!r}]", v)
         for k in ("convention", "status_note"):
             chk(f"{n}.{k}", f.get(k))
         for o, r in (f.get("rationale") or {}).items():

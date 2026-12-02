@@ -179,3 +179,49 @@ def test_irrelevance_note_keeps_condition_when_paths_share_none(tmp_path):
     note = "\n".join(seen)
     line = [x for x in note.split("\n") if "C not relevant on this path" in x]
     assert line and " or " in line[0]
+
+
+def test_different_unit_rows_not_shown_as_percent_in_full_table():
+    from fork_engine import to_markdown
+    forks = {"u": {"options": ["share", "dollars"]}}
+
+    def c(d, cfg):
+        if cfg["u"] == "dollars":
+            return {"value": 20.39, "unit": "dollars"}
+        return {"numerator": 30, "denominator": 100, "unit": "share"}
+    r = run_forks(DF, c, forks)
+    md = to_markdown(r, forks, "T")
+    assert "20.39 dollars" in md and "2039" not in md
+    rep = decision_report(r, forks, "T", 0.01)
+    assert "Also decided (a different quantity, not compared)**: u: dollars 20.39 dollars" in rep
+
+
+def test_estimate_config_non_integer_numerator_has_no_analytic_ci():
+    info = {}
+    e = estimate_config(DF, lambda d, c: {"numerator": 2.5, "denominator": 10}, {}, info=info)
+    assert np.isnan(e[1]) and "non-integer" in info["note"]
+
+
+def test_basis_certainty_and_hebrew_uncertainty_line():
+    forks = {k: dict(v) for k, v in FORKS.items()}
+    forks["a"]["recommend"] = {"p": {"option": 1, "why": "w", "basis": "assumption", "certainty": "low"}}
+    r = run_forks(DF, comp, forks, bootstrap=20, resample=row_resampler())
+    md = decision_report(r, forks, "T", 0.01, purposes={"p": "P"},
+                         recommended={"p": estimate_config(DF, comp, {"a": 1, "b": 0, "c": 0, "d": 0})})
+    assert "(basis: assumption; certainty: low)" in md and "recommended with low certainty: Use A?" in md
+    he = decision_report(r, forks, "T", 0.01, lang="he")
+    line = [x for x in he.splitlines() if x.startswith("- **אי ודאות**")][0]
+    assert "resamples" not in line and "דגימות" in line
+    assert "(basis not stated)" in md and "basis: basis" not in md
+
+
+def test_decision_report_validates_status():
+    forks = {**FORKS, "a": {**FORKS["a"], "status": "tested_approx"}}
+    with pytest.raises(ValueError, match="unknown status"):
+        decision_report(run_forks(DF, comp, FORKS), forks, "T", 0.01)
+
+
+def test_untranslated_labels_are_reported():
+    from fork_engine import _untranslated
+    forks = {"a": {"options": [0, 1], "labels": {"en": {0: "no", 1: "yes"}, "he": {0: "לא"}}}}
+    assert "a.labels[he][1]" in _untranslated(forks, {}, [], "he")

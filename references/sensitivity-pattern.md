@@ -34,11 +34,12 @@ Before running anything, also record the rationale on the forks that could matte
                        "first_admission": {"measures": "risk of a patient after an admission",
                                            "use_when": "the question is about patients",
                                            "cost": "drops repeat admissions; lower rate by design"}},
-         "recommend": {"quality": {"option": "admission", "why": "A hospital is accountable for each discharge."},
+         "recommend": {"quality": {"option": "admission", "why": "A hospital is accountable for each discharge.",
+                                   "basis": "convention and design logic", "certainty": "high"},   # basis/certainty optional
                        "risk": {"option": "first_admission", "why": "Independent observations, patient-level risk."}},
          "convention": "Hospital-wide measures count per index admission (Horwitz et al., 2014)."},
 ```
-Give a recommendation for **every** fork and every purpose (the report lists forks left without one, and uses the reference for them). Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`; labels can also be `{option: {"en": ..., "he": ...}}`. The report's own words are translated; your text fields are shown as written, so supply them in the report language (`report_bundle` warns about fields with no text in that language).
+A recommendation may carry `basis` (data shown / external evidence / assumption) and `certainty` (high / moderate / low); the card prints them, and the bottom line lists low-certainty choices. Give a recommendation for **every** fork and every purpose (the report lists forks left without one, and uses the reference for them). Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`; labels can also be `{option: {"en": ..., "he": ...}}`. The report's own words are translated; your text fields are shown as written, so supply them in the report language (`report_bundle` warns about fields with no text in that language).
 
 Tag each fork with its framework dimension (`"dimension": "event"`; optionally `"status": "approximated"` with a `"status_note"`), and list everything not tested as an inventory:
 ```python

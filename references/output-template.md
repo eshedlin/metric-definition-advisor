@@ -18,7 +18,7 @@ Every section answers one question the reader has, in this order:
 
 Language: write in the user's language. Every decision is shown as a **plain-language question** with **plain-language options** (set `question` and `labels` on each fork), never as a code identifier. In Hebrew or Arabic, start every line, list item and first table column with a word in that language; code blocks and formulas are exempt.
 
-**Sorting rule** (everywhere decisions are listed, and in the forest plot): first by group (changes the result, then unresolved, then does not change the result), and within a group by the **size** of the change regardless of its sign. A clear −2.4 comes before an uncertain +0.1.
+**Sorting rule** (everywhere decisions are listed, and in the forest plot): first by group, in this order: changes the result; unresolved; possibly important (point change at least m, no CI); compared without a materiality; does not change the result; point change below m (no CI); different quantity; could not be computed. Within a group, by the **size** of the change regardless of its sign. A clear −2.4 comes before an uncertain +0.1.
 
 ## Data mode: let the engine write it
 
@@ -92,7 +92,7 @@ Same sections. There is no paired CI, so no decision is classed as changing or n
 ## Planning mode (no data)
 
 Same order, with these contents:
-1. **Bottom line**: the recommended definition for each purpose in one or two sentences, the reference (convention) definition, and the two or three decisions expected to move the number most, each with its expected direction and the formula from framework §3 that sets its size (e.g. "excluding in-hospital deaths raises the rate by about d·(p_s − p)/(1 − d)"). No number, no range, no classes.
+1. **Bottom line**: the recommended definition for each purpose in one or two sentences, the reference (convention) definition, and the two or three decisions expected to move the number most, each with its expected direction and the formula from framework §3 that sets its size (e.g. excluding a share p of units whose own rate is r_S changes the rate r by p·(r − r_S)/(1 − p), framework §3.1; for in-hospital deaths r_S = 0, so excluding them raises the rate by r·p/(1 − p)). No number, no range, no classes.
 2. **Decisions expected to matter**: the rationale card without the result columns (option, what it measures, right when, what you give up), the recommendation per purpose and why, the convention.
 3. **Tree**: skip, or describe in words which decisions depend on others.
 4. **Decisions expected not to matter**: one line each, with the reason.

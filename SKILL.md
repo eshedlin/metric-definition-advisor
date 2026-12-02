@@ -44,7 +44,7 @@ If the user says they have data but has not provided it (e.g. "I have a claims e
 ### Step 1. Pin the estimand
 Establish:
 1. **Purpose**: comparing units (quality), describing burden (planning), individual risk (prediction), evaluating an intervention (causal), or monitoring a trend.
-2. **Unit of inference**: event, person, provider, population.
+2. **Unit of inference and type of quantity**: event, person, provider, population; a share, a rate per person-time, an amount. A fork that changes the type of quantity (per admission vs per patient; start vs average headcount) is a question about the estimand: settle it with the user before running, not by the numbers.
 3. **Population and period**.
 4. **Comparisons** the number must support. If it must match an external benchmark, the benchmark's definition wins by default; deviations must be justified.
 5. **Materiality**: the smallest change that would matter for the decision (e.g. the gap between providers, a target, a year-on-year change), and **why** it has that size.
