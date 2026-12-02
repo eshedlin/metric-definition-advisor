@@ -5,7 +5,7 @@ This is one illustrative domain, not the focus of the skill. Run it with:
 ```bash
 python make_synthetic_admissions.py --out adm.csv
 python readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date \
-    --grid chain_transfers readmit_type --bootstrap 200 --materiality 1
+    --grid chain_transfers readmit_type --bootstrap 100 --materiality 1
 ```
 
 On the synthetic data (100-replicate cluster bootstrap by patient, paired 95% CIs) the largest forks were transfer handling (+5.1 pp, +4.7 to +5.5, when transfers count as readmissions) and the time anchor (−3.3 pp, −3.6 to −3.0, from admission instead of discharge). The patient-level rate (27.4%, any readmission in the period) is a different quantity, so the engine reports it without a delta. Excluding post-discharge deaths moved the rate exactly as framework §3.2 predicts (unrounded baseline 2240/11662 divided by (1 - 160/11662) = 2240/11502 = 19.47%).

@@ -83,7 +83,7 @@ def test_unit_change_is_not_compared():
     res = run_forks(None, c, forks, kind="rate")
     row = res.iloc[1]
     assert math.isnan(row.delta_abs) and math.isnan(row.delta_rel) and math.isnan(row.delta_denominator)
-    assert row.delta_numerator == 0
+    assert math.isnan(row.delta_numerator)
     assert "unit differs" in row.note
     assert res.iloc[0].note == ""
     assert rank_forks(res).empty
@@ -268,3 +268,17 @@ def test_ratio_kind_has_no_analytic_ci():
                     {"f": {"options": [1, 2], "description": ""}}, kind="ratio")
     assert math.isnan(res.iloc[0].ci_low)
     assert res.iloc[1].delta_abs == pytest.approx(12.0)
+
+
+def test_statistic_kind_bootstrap_only():
+    df = pd.DataFrame({"x": [1, 2, 3, 4, 100]})
+    forks = {"agg": {"options": ["median", "trimmed"], "description": ""}}
+
+    def c(d, cfg):
+        v = d.x.median() if cfg["agg"] == "median" else d.x.sort_values().iloc[1:-1].mean()
+        return {"value": float(v)}
+
+    res = run_forks(df, c, forks, kind="statistic")
+    assert math.isnan(res.iloc[0].ci_low)
+    res_b = run_forks(df, c, forks, kind="statistic", bootstrap=30, resample=row_resampler(), seed=0)
+    assert res_b.iloc[0].ci_low <= res_b.iloc[0].ci_high

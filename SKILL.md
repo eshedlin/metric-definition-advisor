@@ -35,6 +35,8 @@ There is no universally "correct" definition. The right one depends on the **est
 
 Use the richest mode the data allow: the size of an effect in a specific dataset often surprises even experts. In planning mode never invent magnitudes.
 
+If the user says they have data but has not provided it (e.g. "I have a claims extract"), ask for the file, or at least the column list, row count and date range. In the same reply, deliver planning mode with `compute` written against the stated or most likely columns, so the work continues without waiting.
+
 ## Workflow
 
 ### Step 1. Pin the estimand
@@ -45,7 +47,14 @@ Establish:
 4. **Comparisons** the number must support. If it must match an external benchmark, the benchmark's definition wins by default; deviations must be justified.
 5. **Materiality**: the smallest change that would matter for the decision (e.g. the gap between providers, a target, a year-on-year change).
 
-**Ask or infer?** Ask (at most 2 short questions, in one message) only for items that would change the recommendation and cannot be inferred: usually purpose and materiality. Otherwise infer, state the assumption explicitly, and continue. If the user does not answer, proceed with the stated assumption and show how the recommendation would change under the main alternative purpose. Without a user-given materiality, use the CI half-width of the baseline estimate as a floor and say so.
+**Ask or infer?** Ask only about items that would change the recommendation and cannot be inferred, usually purpose and materiality, in at most 2 short questions in one message.
+- Full analysis on data: ask and wait for the answer before running the analysis.
+- Quick answer or planning mode: state the assumptions, give the answer, and append the questions at the end.
+- If the answer never comes (or the session is unattended), proceed with the stated assumptions and show how the recommendation would change under the main alternative purpose.
+
+**Materiality when the user gives none**: prefer an external anchor (the gap between providers or groups being compared, a target, the usual year-on-year change). Only as a last resort use the baseline CI half-width, label it in the output as a precision-based fallback, and also report each fork's relative change (Δ rel), because with very large data the half-width approaches zero and every fork would look material.
+
+**Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Then quantify the contrast itself, not only the overall estimate: have `compute` return the group difference, ratio, trend slope or a rank statistic as `value` (see `references/sensitivity-pattern.md` §7) and apply materiality to that.
 
 Write one sentence: *"The metric is meant to estimate ___ among ___ during ___, in order to ___."*
 
@@ -69,7 +78,7 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 - Write one `compute(data, cfg)` and a `FORKS` dict. `run_forks` returns a DataFrame (baseline, one fork at a time, optional small grid); `to_markdown` and `rank_markdown` render it.
 - Map the user's column names inside `compute`; never rename or modify their file.
 - Pre-specify the baseline (the definition you would recommend before seeing results).
-- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when units are clustered (several events per person, people per site), `row_resampler()` otherwise.
+- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Cost is B × scenarios × one `compute` run: start with B = 200 (≥ 500 for final figures), explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and always state the B used.
 - Raise `NotEvaluable` for configurations that cannot be computed validly; return `"unit"` in **every** scenario when any option changes the metric's unit.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
 
@@ -83,7 +92,7 @@ Sensitivity shows that a number **moves**, not which option is **closer to the t
 For every fork give the chosen option with:
 1. **Logic**: why it matches the estimand.
 2. **Mathematics**: what it does to numerator/denominator, and the direction/size of bias avoided or accepted.
-3. **Convention and evidence**: what established measures do, and any validation evidence (PPV, sensitivity against a gold standard), with full APA references. Cite only sources you have verified; otherwise search, or label the convention unverified.
+3. **Convention and evidence**: what established measures do, and any validation evidence (PPV, sensitivity against a gold standard), with full APA references. Cite only sources you have verified. If search is unavailable, give the logic and mathematics, and list the references to verify instead of citing from memory.
 4. **Basis and certainty**: whether the choice rests on the data shown, on external evidence, or on an assumption, and a certainty grade (high / moderate / low).
 
 Then state the **limits of inference** and which forks remain decision-relevant (change ≥ materiality **and** paired CI excluding zero).

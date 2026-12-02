@@ -9,6 +9,7 @@ You supply:
         {"numerator": events, "denominator": person_time}      kind="rate"
         {"numerator": total, "denominator": units}             kind="ratio"  (e.g. revenue per user)
         {"value": x, "n": n, "sd": s}                          kind="mean"   (n, sd optional)
+        {"value": x}                                           kind="statistic" (any scalar)
      Optional keys:
         "unit": str   the unit of the estimate. If any option changes the unit, return
                       "unit" in EVERY scenario; scenarios whose unit differs from the
@@ -121,7 +122,7 @@ def _estimate(out: dict, kind: str) -> float:
     if kind in ("proportion", "rate", "ratio"):
         n = out["denominator"]
         return out["numerator"] / n if n else math.nan
-    if kind == "mean":
+    if kind in ("mean", "statistic"):
         return out["value"]
     raise ValueError(f"unknown kind {kind}")
 
@@ -131,8 +132,8 @@ def _analytic_ci(out: dict, kind: str, level: float):
         return wilson_ci(out["numerator"], out["denominator"], level)
     if kind == "rate":
         return poisson_rate_ci(out["numerator"], out["denominator"], level)
-    if kind == "ratio":
-        return (math.nan, math.nan)  # ratio of totals: no valid analytic CI here; use the bootstrap
+    if kind in ("ratio", "statistic"):
+        return (math.nan, math.nan)  # no valid generic analytic CI: use the bootstrap
     n, sd = out.get("n"), out.get("sd")
     if n and sd is not None and n > 1:
         se = sd / math.sqrt(n)
@@ -229,10 +230,12 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
 
     kind: "proportion" (Wilson CI), "rate" (events / person-time, exact Poisson CI),
           "ratio" (ratio of totals, e.g. revenue per user: CI only via bootstrap),
-          "mean" (normal CI from n and sd; for medians/percentiles return them as "value"
-          and use the bootstrap).
+          "mean" (normal CI from n and sd),
+          "statistic" (any other scalar returned as "value": median, Kaplan-Meier survival,
+          cumulative incidence, a between-group difference, a rank correlation; CI only via
+          bootstrap).
     """
-    if kind not in ("proportion", "rate", "ratio", "mean"):
+    if kind not in ("proportion", "rate", "ratio", "mean", "statistic"):
         raise ValueError(f"unknown kind {kind}")
     _validate_forks(forks)
     base = {k: f["options"][0] for k, f in forks.items()}
@@ -295,9 +298,7 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     res["delta_rel"] = (res["estimate"] / b - 1).where(comparable) if b else math.nan
     for c in ("numerator", "denominator"):
         if c in res:
-            res[f"delta_{c}"] = res[c] - base_row[c]
-    if "delta_denominator" in res:
-        res["delta_denominator"] = res["delta_denominator"].where(comparable)
+            res[f"delta_{c}"] = (res[c] - base_row[c]).where(comparable)
 
     # possible no-op forks: an OFAT scenario identical to the baseline
     keys = [c for c in ("numerator", "denominator", "value") if c in res]
@@ -308,8 +309,8 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         noop = same & (res["fork"] != "") & (res["fork"] != "grid")
         _add_note(res, noop, "identical to baseline: check the fork is implemented")
 
-    res.attrs["ci_method"] = ("analytic (assumes independent units)" if kind != "ratio"
-                              else "none without bootstrap (ratio of totals)")
+    res.attrs["ci_method"] = ("analytic (assumes independent units)" if kind not in ("ratio", "statistic")
+                              else "none without bootstrap")
     if bootstrap:
         rng = np.random.default_rng(seed)
         boot = np.full((bootstrap, len(scen)), np.nan)
@@ -404,7 +405,8 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
                 cells += ["", "", "", ""]
             else:
                 dd = "" if _isnan(r.delta_denominator) else f"{r.delta_denominator:+.6g}"
-                cells += [f"{r.numerator:.6g}", f"{r.denominator:.6g}", f"{r.delta_numerator:+.6g}", dd]
+                dn = "" if _isnan(r.delta_numerator) else f"{r.delta_numerator:+.6g}"
+                cells += [f"{r.numerator:.6g}", f"{r.denominator:.6g}", dn, dd]
         cells.append("" if _isnan(r.delta_abs) else f"{dscale * r.delta_abs:+.2f}")
         if has_dci:
             cells.append("" if _isnan(r.delta_ci_low) or r.scenario == "BASELINE"

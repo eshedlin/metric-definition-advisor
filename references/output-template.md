@@ -1,12 +1,13 @@
 # Output template (full analysis)
 
-Write in the user's language. Keep code, column names and formulas in English. If the user writes Hebrew or Arabic, start every line, list item and first table column with a word in that language so right-to-left rendering stays correct.
+Write in the user's language. Keep code, column names and formulas in English. If the user writes Hebrew or Arabic, start every line, list item and first table column with a word in that language so right-to-left rendering stays correct: in tables put the translated fork label first and the code identifier after it (e.g. "תקופת ניקוי (`washout_years`)"). Code blocks and formulas are exempt.
 
 ```
 ## 1. Estimand and assumptions
 The metric is meant to estimate ___ among ___ during ___, in order to ___.
 Mode: data / aggregate / planning.
-Materiality: ___ (source: user / benchmark gap / CI half-width floor).
+Materiality: ___ (source: user / benchmark or between-unit gap / precision-based fallback = CI half-width; if fallback, also judge by Δ rel).
+If the purpose is comparison: the contrast quantified (difference, ratio, slope, rank statistic).
 Assumptions made without confirmation: ...
 
 ## 2. Recommended definition

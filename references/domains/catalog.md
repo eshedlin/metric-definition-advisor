@@ -40,6 +40,17 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 - **Hospital days** [2]: subtract inpatient days (supplied in hospital) or not.
 - **Threshold** [3]: adherent at ≥80% is a convention; report the continuous measure too.
 
+### Medication persistence
+Persistence is the duration from initiation to discontinuation of therapy; compliance/adherence is the extent of conformity to the dosing regimen. They are different constructs (Cramer et al., 2008).
+- **Permissible gap** [3,5]: fixed days (30, 60, 90) vs a percentage of the previous fill's days' supply; results are very sensitive to it.
+- **Switching and add-on** [3]: does a switch within the class (or to another class) count as persistent? Drug-level vs class-level persistence.
+- **New vs prevalent users** [7]: washout without fills before the index fill; prevalent users are survivors of early discontinuation (persistence looks higher).
+- **Stockpiling and early refills** [6]: carry forward oversupply or not; cap carry-over.
+- **Days' supply quality** [3]: missing or implausible values (impute, exclude, cap).
+- **Inpatient days** [2]: extend supply over hospital stays or not.
+- **Censoring and competing events** [8,9]: death, disenrolment or end of data before 365 days. Options: restrict to people with complete follow-up (proportion; selects survivors), Kaplan-Meier persistence at 365 days with death/disenrolment censored (assumes non-informative censoring), or Aalen-Johansen with death as a competing event. Never count censored people as persistent or as non-persistent.
+- **Estimand**: share persistent at 1 year vs median time to discontinuation. In the engine, return KM survival at day 365 as `value` with `kind="statistic"` and bootstrap by person.
+
 ### Screening / coverage indicators
 - **Eligible population** [2]: age bands, exclusions (prior disease, prior procedures), insurance continuity.
 - **Lookback window** [5]: screening "up to date" within 2 vs 3 years depends on guideline and test type.
@@ -159,6 +170,10 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 - **Missing components** [8]: re-weighting vs imputation vs exclusion.
 
 ---
+
+## References
+
+Cramer, J. A., Roy, A., Burrell, A., Fairchild, C. J., Fuldeore, M. J., Ollendorf, D. A., & Wong, P. K. (2008). Medication compliance and persistence: Terminology and definitions. *Value in Health, 11*(1), 44–47. https://doi.org/10.1111/j.1524-4733.2007.00213.x
 
 ## Adding a domain
 

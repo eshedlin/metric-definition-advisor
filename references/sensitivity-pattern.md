@@ -59,3 +59,21 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 
 ## 6. Planning mode (no data)
 Fill the same fork table with expected direction and the formula from framework §3 that sets the magnitude, and deliver `FORKS` + a `compute` skeleton so the analysis runs unchanged once data arrive.
+
+## 7. When the purpose is comparison
+If the metric exists to compare providers, regions, groups or years, the overall estimate is the wrong quantity to stress-test: a fork that shifts every unit equally does not change the comparison, and a fork that acts differently across units can reverse a ranking with almost no change in the overall rate. Make the contrast the output:
+
+```python
+def compute(data, cfg):
+    rates = per_unit_rates(data, cfg)                 # e.g. a Series indexed by hospital
+    return {"value": float(rates["A"] - rates["B"])}  # a difference, ratio or slope
+
+def compute_ranking(data, cfg):                       # stability of a league table
+    rates = per_unit_rates(data, cfg)
+    rho = rates.rank().corr(BASELINE_RATES.rank())    # Spearman vs the baseline ranking
+    return {"value": float(rho)}
+
+res = run_forks(data, compute, FORKS, kind="statistic", bootstrap=500,
+                resample=cluster_resampler("patient_id"), seed=1)
+```
+Useful contrast statistics: difference or ratio between two groups; trend slope; Spearman correlation with the baseline ranking; number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision). Compute `BASELINE_RATES` once under the baseline definition before calling `run_forks`.
