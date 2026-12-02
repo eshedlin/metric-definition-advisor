@@ -278,7 +278,8 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         lo, hi = _analytic_ci(out, kind, level)
         row.update(estimate=est, ci_low=lo, ci_high=hi)
         if kind in ("proportion", "rate") and abs(out["numerator"] - round(out["numerator"])) > 1e-9:
-            row["note"] = "non-integer numerator: analytic CI not valid, use bootstrap"
+            row.update(ci_low=math.nan, ci_high=math.nan,
+                       note="non-integer numerator: analytic CI not valid, use bootstrap")
         row.update(out)
         rows.append(row)
     res = pd.DataFrame(rows)
@@ -343,6 +344,8 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         res["ci_low"], res["ci_high"] = pct(boot, a), pct(boot, 100 - a)
         res["delta_ci_low"] = pd.Series(pct(diff, a)).where(comparable)
         res["delta_ci_high"] = pd.Series(pct(diff, 100 - a)).where(comparable)
+        res["note"] = res["note"].str.replace("analytic CI not valid, use bootstrap",
+                                              "bootstrap CI shown", regex=False)
         res["boot_valid"] = np.isfinite(boot).sum(axis=0)
         res["delta_boot_valid"] = np.isfinite(diff).sum(axis=0)
         short = evaluable & (res["delta_boot_valid"] < bootstrap)

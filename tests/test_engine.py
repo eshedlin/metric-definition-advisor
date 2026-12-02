@@ -332,3 +332,13 @@ def test_non_integer_rate_numerator_gets_no_poisson_ci():
     res = run_forks(None, lambda d, cfg: {"numerator": 0.4 * cfg["f"], "denominator": 100},
                     {"f": {"options": [1, 2], "description": ""}}, kind="rate")
     assert math.isnan(res.iloc[0].ci_low) and "non-integer" in res.iloc[0].note
+
+
+def test_non_integer_proportion_numerator_and_bootstrap_note():
+    forks = {"f": {"options": [1, 2], "description": ""}}
+    res = run_forks(None, lambda d, cfg: {"numerator": 3.5, "denominator": 10 * cfg["f"]}, forks)
+    assert math.isnan(res.iloc[0].ci_low) and "use bootstrap" in res.iloc[0].note
+    df = pd.DataFrame({"x": range(20)})
+    res_b = run_forks(df, lambda d, cfg: {"numerator": 3.5, "denominator": 10 * cfg["f"]}, forks,
+                      bootstrap=10, resample=row_resampler(), seed=0)
+    assert "bootstrap CI shown" in res_b.iloc[0].note and "use bootstrap" not in res_b.iloc[0].note
