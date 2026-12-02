@@ -450,3 +450,33 @@ def test_no_op_check_skipped_for_statistics():
     res = run_forks(None, lambda d, cfg: {"value": 1.0}, {"f": {"options": [0, 1], "description": ""}},
                     kind="statistic")
     assert "identical to baseline" not in res.iloc[1].note
+
+
+def _km_loop(t, tt, ev):
+    tt, ev = np.asarray(tt, float), np.asarray(ev, bool)
+    s = 1.0
+    for u in np.unique(tt[ev & (tt <= t)]):
+        s *= 1 - np.sum((tt == u) & ev) / np.sum(tt >= u)
+    return s
+
+
+def _aj_loop(t, tt, cs, k):
+    tt, cs = np.asarray(tt, float), np.asarray(cs)
+    s, cif = 1.0, 0.0
+    for u in np.unique(tt[(cs != 0) & (tt <= t)]):
+        n = np.sum(tt >= u)
+        cif += s * np.sum((tt == u) & (cs == k)) / n
+        s *= 1 - np.sum((tt == u) & (cs != 0)) / n
+    return cif
+
+
+def test_vectorised_survival_matches_reference_loop():
+    rng = np.random.default_rng(42)
+    for _ in range(50):
+        n = rng.integers(1, 60)
+        tt = rng.integers(1, 30, n)
+        cs = rng.choice([0, 1, 2], n)
+        t = rng.integers(0, 35)
+        assert km_at(t, tt, cs != 0) == pytest.approx(_km_loop(t, tt, cs != 0))
+        for k in (1, 2):
+            assert aj_cif_at(t, tt, cs, k) == pytest.approx(_aj_loop(t, tt, cs, k))

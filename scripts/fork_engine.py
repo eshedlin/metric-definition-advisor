@@ -157,24 +157,27 @@ def _surv_table(time, status):
     return t[ok], st[ok]
 
 
+def _risk_and_counts(tt, mask, t):
+    """Unique event times <= t among `mask`, number at risk at each, and event counts."""
+    srt = np.sort(tt)
+    u, d = np.unique(tt[mask & (tt <= t)], return_counts=True)
+    n = len(srt) - np.searchsorted(srt, u, side="left")
+    return u, n, d
+
+
 def km_at(t: float, time, event) -> float:
-    """Kaplan-Meier survival S(t) (product-limit).
+    """Kaplan-Meier survival S(t) (product-limit), vectorised.
 
     time: follow-up times; event: 1/True = event, 0/False = censored. At tied times
     events are counted before censorings (censored units are at risk at their own time).
     """
     tt, ev = _surv_table(time, event)
-    ev = ev.astype(bool)
-    s = 1.0
-    for u in np.unique(tt[ev & (tt <= t)]):
-        n = np.sum(tt >= u)
-        d = np.sum((tt == u) & ev)
-        s *= 1 - d / n
-    return float(s)
+    _, n, d = _risk_and_counts(tt, ev.astype(bool), t)
+    return float(np.prod(1 - d / n)) if len(n) else 1.0
 
 
 def aj_cif_at(t: float, time, cause, k) -> float:
-    """Aalen-Johansen cumulative incidence of cause k at time t.
+    """Aalen-Johansen cumulative incidence of cause k at time t, vectorised.
 
     cause: 0 = censored, any other value = the cause of the event (e.g. 1 = discontinued,
     2 = died). CIF_k(t) = sum over event times u <= t of S(u-) * d_k(u) / n(u), where S is
@@ -182,14 +185,14 @@ def aj_cif_at(t: float, time, cause, k) -> float:
     """
     tt, cs = _surv_table(time, cause)
     any_ev = cs != 0
-    s_prev, cif = 1.0, 0.0
-    for u in np.unique(tt[any_ev & (tt <= t)]):
-        n = np.sum(tt >= u)
-        d_all = np.sum((tt == u) & any_ev)
-        d_k = np.sum((tt == u) & (cs == k))
-        cif += s_prev * d_k / n
-        s_prev *= 1 - d_all / n
-    return float(cif)
+    u, n, d_all = _risk_and_counts(tt, any_ev, t)
+    if not len(u):
+        return 0.0
+    uk, dk_counts = np.unique(tt[(cs == k) & (tt <= t)], return_counts=True)
+    d_k = np.zeros(len(u))
+    d_k[np.searchsorted(u, uk)] = dk_counts
+    s_prev = np.concatenate([[1.0], np.cumprod(1 - d_all / n)[:-1]])
+    return float(np.sum(s_prev * d_k / n))
 
 
 # --------------------------------------------------------------------------- resampling
