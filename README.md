@@ -48,6 +48,7 @@ tests/                           pytest suite, incl. hand-computed known answers
 examples/incidence/              washout, lookback, case confirmation
 examples/churn/                  inactivity threshold, "active" definition, returners
 examples/readmission/            transfers, competing death, censoring, grain (CLI on any admissions file)
+examples/repeat_purchase/        real data (CDNOW): repeat purchase rate, rationale, inventory, two purposes
 ```
 
 ## Install

@@ -125,6 +125,8 @@ def poisson_rate_ci(k: float, t: float, level: float = 0.95):
 
 
 def _estimate(out: dict, kind: str) -> float:
+    if "denominator" not in out and "value" in out:   # an alternative computed as a single statistic
+        return out["value"]
     if kind in ("proportion", "rate", "ratio"):
         n = out["denominator"]
         return out["numerator"] / n if n else math.nan
@@ -134,6 +136,8 @@ def _estimate(out: dict, kind: str) -> float:
 
 
 def _analytic_ci(out: dict, kind: str, level: float):
+    if "denominator" not in out and "value" in out and kind != "mean":
+        return (math.nan, math.nan)   # mixed scenario: CI only via bootstrap
     if kind == "proportion":
         return wilson_ci(out["numerator"], out["denominator"], level)
     if kind == "rate":
@@ -297,7 +301,9 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
           "mean" (normal CI from n and sd),
           "statistic" (any other scalar returned as "value": median, Kaplan-Meier survival,
           cumulative incidence, a between-group difference, a rank correlation; CI only via
-          bootstrap).
+          bootstrap). An individual alternative may return {"value": x} even when the other
+          alternatives are ratios (e.g. an average of subgroup rates); it then has no
+          numerator/denominator and its CI comes only from the bootstrap.
     progress: print bootstrap progress and an estimated time remaining to stderr.
     subset: only run these forks one at a time (baseline always included); use it to
           re-run the forks near a materiality boundary with a larger B.
@@ -368,6 +374,8 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         lo, hi = _analytic_ci(out, kind, level)
         row.update(estimate=est, ci_low=lo, ci_high=hi)
         num = out.get("numerator")
+        if "denominator" not in out and kind in ("proportion", "rate", "ratio"):
+            row["note"] = "computed as a single statistic: CI only via bootstrap"
         if (kind in ("proportion", "rate") and num is not None and math.isfinite(num)
                 and abs(num - round(num)) > 1e-9):
             row.update(ci_low=math.nan, ci_high=math.nan,
@@ -637,7 +645,9 @@ _TXT = {
         "material": "Decisions that change the result", "indeterminate": "Unresolved (the data cannot tell)",
         "negligible": "Decisions that do not change the result", "not_compared": "Different quantity (not compared)",
         "not_evaluable": "Could not be computed", "not_checkable": "Cannot be checked in these data",
-        "point_only": "Uncertainty not assessed (no bootstrap)", "question": "Question", "choice": "Alternative",
+        "point_only": "Possibly important: point change at least the materiality, uncertainty not assessed",
+        "point_small": "Point change below the materiality, uncertainty not assessed",
+        "question": "Question", "choice": "Alternative",
         "result": "Result", "change": "Change", "ci": "95% CI", "m": "materiality",
         "tree": "Decision paths", "irrelevant": "not relevant on this path", "base_mark": "baseline",
         "fixed": "Held at the reference in the tree",
@@ -661,7 +671,9 @@ _TXT = {
         "material": "החלטות שמשנות את התוצאה", "indeterminate": "לא מוכרע: הנתונים לא מכריעים",
         "negligible": "החלטות שלא משנות את התוצאה", "not_compared": "מדד אחר, לא מושווה",
         "not_evaluable": "לא ניתן לחישוב", "not_checkable": "לא ניתן לבדיקה בנתונים האלה",
-        "point_only": "אי ודאות לא הוערכה (בלי bootstrap)", "question": "שאלה", "choice": "חלופה",
+        "point_only": "אולי חשוב: שינוי נקודתי בגודל סף המהותיות לפחות, אי הוודאות לא הוערכה",
+        "point_small": "שינוי נקודתי מתחת לסף המהותיות, אי הוודאות לא הוערכה",
+        "question": "שאלה", "choice": "חלופה",
         "result": "תוצאה", "change": "שינוי", "ci": "רווח סמך 95%", "m": "סף מהותיות",
         "tree": "מסלולי ההחלטה", "irrelevant": "לא רלוונטית במסלול הזה", "base_mark": "בסיס",
         "fixed": "קבועות על הייחוס בעץ",
@@ -730,7 +742,8 @@ def _dim_label(k):
     return _pick((DIMENSIONS.get(k) or CROSS_CUTTING.get(k) or {"en": str(k)}))
 
 
-_GROUP_ORDER = ["material", "indeterminate", "point_only", "negligible", "not_compared", "not_evaluable"]
+_GROUP_ORDER = ["material", "indeterminate", "point_only", "negligible", "point_small", "not_compared",
+                "not_evaluable"]
 
 
 _LANG = ["en"]   # current report language, set by the report functions
@@ -806,6 +819,8 @@ def _group(r, materiality, has_dci, few):
     if materiality is None:
         return "point_only"
     cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci and not few)
+    if cls == "":
+        return "point_small"            # no CI and the point change is below the materiality
     if cls == "material":
         return "material"
     if cls == "negligible":
@@ -895,7 +910,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
             e, lo, hi, _u = recommended[k]
             L.append(f"- **{T['recommended']} {lab}**: {_num(e, scale, pct)}{sfx}{ci_txt(lo, hi)}")
     L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high)}")
-    if len(rel):
+    if len(ests) > 1:
         L.append(f"- **{T['range']}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
     L.append(f"- **{T['n_matter']}**: {n_mat}; **{T['n_unres']}**: {n_ind}"
              + (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}" if materiality is not None else ""))
@@ -952,7 +967,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 if f not in carded:
                     L += card(f, rk[rk.fork == f]) + [""]
                     carded.add(f)
-        elif g == "negligible":
+        elif g in ("negligible", "point_small"):
             rec_cols = [k for k in purposes]
             hdr = f"| {T['question']} | {T['choice']} | {T['change']} |" + "".join(
                 f" {T['recommended']} {purposes[k]} |" for k in rec_cols)
@@ -1025,7 +1040,7 @@ def decision_tree(data, compute: Callable, forks: dict, res: pd.DataFrame, mater
     order = list(dict.fromkeys(keep.fork))[:max_forks]
     added = []
     if fill and len(order) < max_forks:
-        rest = rk[rk.group.isin(["negligible", "point_only"]) & ~rk.fork.isin(order)]
+        rest = rk[rk.group.isin(["negligible", "point_only", "point_small"]) & ~rk.fork.isin(order)]
         added = list(dict.fromkeys(rest.fork))[:max_forks - len(order)]
         order += added
     base = res.attrs["baseline"]
@@ -1173,7 +1188,8 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     T = _TXT[lang]
     rk = ranked_decisions(res, forks, materiality)
     rk = rk[rk.delta_abs.notna()].head(max_rows).iloc[::-1]
-    colors = {"material": "#ec4647", "indeterminate": "#f2a600", "point_only": "#f2a600", "negligible": "#888780"}
+    colors = {"material": "#ec4647", "indeterminate": "#f2a600", "point_only": "#f2a600", "negligible": "#888780",
+              "point_small": "#888780"}
     fig, ax = plt.subplots(figsize=(8, 0.55 * len(rk) + 1.6), dpi=150)
     if materiality is not None:
         ax.axvspan(-materiality * s, materiality * s, color="#fbe9c6", zorder=0)

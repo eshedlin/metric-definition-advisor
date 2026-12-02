@@ -485,3 +485,18 @@ def test_vectorised_survival_matches_reference_loop():
 def test_survival_helpers_reject_missing_times():
     with pytest.raises(ValueError, match="missing follow-up"):
         km_at(10, [1, float("nan"), 3], [1, 0, 1])
+
+
+def test_mixed_ratio_and_statistic_alternatives():
+    forks = {"agg": {"options": ["pooled", "mean_of_groups"]}}
+
+    def c(d, cfg):
+        if cfg["agg"] == "pooled":
+            return {"numerator": 30, "denominator": 100}
+        return {"value": 0.25}
+
+    res = run_forks(None, c, forks)
+    row = res.iloc[1]
+    assert row.estimate == 0.25 and row.delta_abs == pytest.approx(-0.05)
+    assert math.isnan(row.ci_low) and "single statistic" in row.note
+    assert math.isnan(row.delta_numerator)
