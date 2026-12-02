@@ -274,3 +274,11 @@ def test_ci_never_prints_as_zero_width_and_note_in_bottom_line():
     md = decision_report(r, forks, "T", 0.01, purposes={"p": "P"},
                          recommended={"p": estimate_config(DF, comp, {"a": 0, "b": 0, "c": 0, "d": 0})})
     assert "  - Sensitivity not examined." in md
+
+
+def test_equal_bound_not_padded_and_note_translation_checked():
+    from fork_engine import _TXT, _dci, _untranslated
+    assert _dci(0.03, 0.03, 0.045, 1, True, _TXT["en"]) == "+3.0 pp (+3.0 pp to +4.5 pp)"
+    forks = {"a": {"options": [0, 1], "question": {"en": "A?", "he": "א?"},
+                   "recommend": {"p": {"option": 0, "why": {"en": "w", "he": "ו"}, "note": "English only note"}}}}
+    assert "a.recommend[p].note" in _untranslated(forks, {"p": {"en": "P", "he": "פ"}}, None, "he")

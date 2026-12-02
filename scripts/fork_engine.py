@@ -982,8 +982,8 @@ def _dci(d, lo, hi, scale, pct, T, nd=None):
         nd = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
     if not _isnan(lo) and nd is not None:
         # more decimals while a bound would print identical to the change (looks like a zero-width CI)
-        while nd < 4 and (_dnum(lo, scale, pct, nd) == _dnum(d, scale, pct, nd)
-                          or _dnum(hi, scale, pct, nd) == _dnum(d, scale, pct, nd)) and lo != hi:
+        while nd < 4 and ((lo != d and _dnum(lo, scale, pct, nd) == _dnum(d, scale, pct, nd))
+                          or (hi != d and _dnum(hi, scale, pct, nd) == _dnum(d, scale, pct, nd))):
             nd += 1
     out = _dnum(d, scale, pct, nd)
     if not _isnan(lo):
@@ -1831,7 +1831,8 @@ def _untranslated(forks, purposes, inventory, lang):
                 chk(f"{n}.rationale[{o}].{k}", v)
         for p_, r in (f.get("recommend") or {}).items():
             if isinstance(r, dict):
-                chk(f"{n}.recommend[{p_}].why", r.get("why"))
+                for fld in ("why", "note", "basis", "certainty"):
+                    chk(f"{n}.recommend[{p_}].{fld}", r.get(fld))
     for k, v in (purposes or {}).items():
         chk(f"purposes[{k}]", v)
     for i, it in enumerate(inventory or []):
