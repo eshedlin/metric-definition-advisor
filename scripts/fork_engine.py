@@ -1292,12 +1292,15 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     notes = []
     irr_where = []
     order_ = tree.get("forks", [])
+    by_f = {}
     for _, _, n in items + nodes:
         for f in n.get("irrelevant", []):
             earlier = order_[:order_.index(f)] if f in order_ else []
-            where = "; ".join(_olabel(forks, k, n["path"][k]) for k in earlier
-                              if k in n.get("path", {}) and k not in n.get("skip", set()))
-            irr_where.append((f, where))
+            by_f.setdefault(f, []).append({k: n["path"][k] for k in earlier
+                                           if k in n.get("path", {}) and k not in n.get("skip", set())})
+    for f, paths in by_f.items():
+        common = {k: v for k, v in paths[0].items() if all(p.get(k) == v for p in paths)}
+        irr_where.append((f, "; ".join(_olabel(forks, k, v) for k, v in common.items())))
     for f, where in dict.fromkeys(irr_where):
         notes.append(_rtl(f"{_question(forks, f)} {T['irrelevant']}" + (f": {where}" if where else "")))
     if any(n["leaf"][3] and n["leaf"][3] != tree.get("base_unit") for _, _, n in items):
