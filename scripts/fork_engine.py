@@ -153,8 +153,10 @@ def _analytic_ci(out: dict, kind: str, level: float):
 def _surv_table(time, status):
     t = np.asarray(time, dtype=float)
     st = np.asarray(status)
-    ok = ~np.isnan(t)
-    return t[ok], st[ok]
+    if np.isnan(t).any():
+        raise ValueError(f"{int(np.isnan(t).sum())} missing follow-up times: decide how to handle them "
+                         "explicitly (never drop them silently)")
+    return t, st
 
 
 def _risk_and_counts(tt, mask, t):

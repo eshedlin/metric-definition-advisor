@@ -480,3 +480,8 @@ def test_vectorised_survival_matches_reference_loop():
         assert km_at(t, tt, cs != 0) == pytest.approx(_km_loop(t, tt, cs != 0))
         for k in (1, 2):
             assert aj_cif_at(t, tt, cs, k) == pytest.approx(_aj_loop(t, tt, cs, k))
+
+
+def test_survival_helpers_reject_missing_times():
+    with pytest.raises(ValueError, match="missing follow-up"):
+        km_at(10, [1, float("nan"), 3], [1, 0, 1])
