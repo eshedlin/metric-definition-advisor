@@ -6,6 +6,15 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 Works for any field: epidemiology and health services (incidence, prevalence, mortality, length of stay, adherence, readmission, screening coverage, survival), business (churn, retention, conversion, ARPU, waiting times), education and survey research.
 
+Example (synthetic churn data, change vs a 9.2% baseline, paired 95% CI, materiality 1 pp):
+
+| Definitional choice | Change | Class |
+|---|---|---|
+| Inactivity threshold 30 instead of 60 days | +10.4 pp (+9.0 to +11.7) | material |
+| Quick returners not counted as churn | −3.4 pp (−4.0 to −2.9) | material |
+| Churn assigned to month of last activity | −1.8 pp (−2.9 to −0.6) | indeterminate |
+| New customers in the denominator | −0.7 pp (−0.8 to −0.6) | negligible |
+
 ## What you get
 
 1. **Estimand first**: one sentence stating what the number is supposed to mean and what decision it feeds.
@@ -76,10 +85,10 @@ Run the examples and tests:
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
-python examples/incidence/run_example.py
-python examples/churn/run_example.py
+python examples/incidence/run_example.py --bootstrap 200        # ~1-2 min
+python examples/churn/run_example.py --bootstrap 200            # ~8 min
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
-python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date --bootstrap 200 --materiality 1
+python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date --bootstrap 200 --materiality 1   # a few minutes
 ```
 
 ## Principles

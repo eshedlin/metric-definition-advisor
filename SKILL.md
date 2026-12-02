@@ -1,6 +1,6 @@
 ---
 name: metric-definition-advisor
-description: Use when deciding how to define a research or analytics metric (incidence, adherence, readmission, churn...): maps definitional choices and quantifies how each one changes the result.
+description: Use when choosing, comparing or auditing how a research or analytics metric is defined, or why two reports of it differ: maps definitional choices and quantifies how each changes the result.
 ---
 
 # Metric Definition Advisor
@@ -23,7 +23,7 @@ There is no universally "correct" definition. The right one depends on the **est
 ## Choose the depth and the mode
 
 **Depth**
-- **Quick answer**: a narrow question about one or two forks ("PDC or MPR?"). Answer in a few paragraphs: estimand assumption, the fork, mechanism, direction, recommendation with reason, one reference. Offer the full analysis.
+- **Quick answer**: a narrow question about one or two forks ("PDC or MPR?"). Answer in a few paragraphs: estimand assumption, the fork, mechanism, direction, recommendation with reason, and one verified reference if one exists (otherwise say none was verified). No class (material / negligible / indeterminate) without a paired CI. Offer the full analysis.
 - **Full analysis**: a metric to define or audit end to end. Follow the whole workflow and the output template.
 
 **Mode**
@@ -56,6 +56,10 @@ Establish:
 
 **Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Then quantify the contrast itself, not only the overall estimate: have `compute` return the group difference, ratio, trend slope or a rank statistic as `value` (see `references/sensitivity-pattern.md` §7) and apply materiality to that.
 
+**Discrepancies** ("why do X and Y report different values?"): before enumerating forks, (1) put each source's *actual* definition side by side, fork by fork; (2) recompute both under one common definition and, where possible, under each other's definition; (3) report how much of the gap the definitions explain. The residual is not explained by definition (case-mix, coding intensity, real differences in care), and this skill cannot attribute it further.
+
+**Per-period series** (monthly reports, trends): stress-test the quantity the report is used for, e.g. the latest period, the period-to-period change or the slope, returned as `value` (`references/sensitivity-pattern.md` §7).
+
 Write one sentence: *"The metric is meant to estimate ___ among ___ during ___, in order to ___."*
 
 ### Step 2. Load the references
@@ -70,16 +74,13 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 ### Step 4. Quantify
 **Data mode**
 - First profile the fields each fork depends on (missingness, invalid or reversed dates, duplicate keys, overlapping records, data start/end, coverage). A fork whose driver field is largely missing is reported as not evaluable, not silently dropped.
-- Use the engine following `references/sensitivity-pattern.md`. It lives in this skill's `scripts/` folder; import it with the skill's absolute path:
+- Use the engine as described in `references/sensitivity-pattern.md` (API, kinds, `NotEvaluable`, `unit`, resamplers, cost). Import it with this skill's absolute path:
   ```python
   import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
   from fork_engine import run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler, NotEvaluable
   ```
-- Write one `compute(data, cfg)` and a `FORKS` dict. `run_forks` returns a DataFrame (baseline, one fork at a time, optional small grid); `to_markdown` and `rank_markdown` render it.
-- Map the user's column names inside `compute`; never rename or modify their file.
-- Pre-specify the baseline (the definition you would recommend before seeing results).
-- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Cost is B × scenarios × one `compute` run: start with B = 200 for exploration and use B ≥ 1000 for reported figures and materiality classes (classes near a boundary can flip with bootstrap noise), explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and always state the B used.
-- Raise `NotEvaluable` for configurations that cannot be computed validly; return `"unit"` in **every** scenario when any option changes the metric's unit.
+- Write one `compute(data, cfg)` and a `FORKS` dict; map the user's column names inside `compute` and never modify their file. Pre-specify the baseline (the definition you would recommend before seeing results).
+- Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
 
 **Aggregate mode**: apply framework §3 with the real counts and show the arithmetic.
@@ -95,7 +96,7 @@ For every fork give the chosen option with:
 3. **Convention and evidence**: what established measures do, and any validation evidence (PPV, sensitivity against a gold standard), with full APA references. Cite only sources you have verified. If search is unavailable, give the logic and mathematics, and list the references to verify instead of citing from memory.
 4. **Basis and certainty**: whether the choice rests on the data shown, on external evidence, or on an assumption, and a certainty grade (high / moderate / low).
 
-Then state the **limits of inference** and classify every fork by where the paired CI of its change sits relative to the materiality m: **material** (CI entirely beyond ±m), **negligible** (CI entirely within ±m), or **indeterminate** (CI overlaps ±m; more data or a better design is needed). A CI that merely excludes zero is not enough to call a fork material, and a point change below m with a wide CI is indeterminate, not negligible.
+Then state the **limits of inference** and, where a paired CI exists, classify every fork by where the paired CI of its change sits relative to the materiality m: **material** (CI entirely beyond ±m), **negligible** (CI entirely within ±m), or **indeterminate** (CI overlaps ±m; more data or a better design is needed). A CI that merely excludes zero is not enough to call a fork material, and a point change below m with a wide CI is indeterminate, not negligible. Without a paired CI (aggregate or planning mode, quick answers) report the point change against m, labelled "uncertainty not assessed"; do not assign a class.
 
 ### Step 6. QA before returning
 - Facts: every attributed convention checked against its source.

@@ -44,17 +44,13 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 - `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd), `statistic` (any other scalar returned as `value`: median, percentile, Kaplan-Meier survival, cumulative incidence, a contrast or rank statistic; CI only via bootstrap).
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
 - `materiality` (m): the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). With a bootstrap, each scenario is classified by its paired CI: `[material]` (CI entirely beyond ±m), `[negligible]` (CI entirely within ±m), `[indeterminate]` (CI overlaps ±m). Without a bootstrap only point changes ≥ m are marked, as uncertain.
-- Always bootstrap: `cluster_resampler(id)` for clustered data, `row_resampler()` for independent rows. Without it, deltas have no CI and no scenario can be classified. Use B ≥ 1000 for reported classes.
+- Always bootstrap: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Without it, deltas have no CI and no scenario can be classified. Cost is B × scenarios × one `compute` run: B = 200 to explore, B ≥ 1000 for reported figures and classes (classes near a boundary flip with bootstrap noise); explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and state the B used.
 
 ## 5. Interpret
 - Report numerator and denominator changes, not only the rate.
 - A fork **matters** when the paired CI of its change lies beyond the materiality threshold, not merely away from zero (framework §3.7).
 - Check direction against the prediction from framework §3. A result in the "wrong" direction is either a bug or a real feature of the data; find out which before reporting.
 - If units are clustered (several events per person, people per site), the analytic CIs are too narrow. Use the cluster bootstrap:
-  ```python
-  from fork_engine import cluster_resampler
-  res = run_forks(data, compute, FORKS, bootstrap=500, resample=cluster_resampler("patient_id"), seed=1)
-  ```
   `cluster_resampler` accepts a DataFrame or a tuple of DataFrames sharing the id column; ids are drawn from the first table (`anchor_table=0`, the population), each drawn copy gets a new id, and rows come back ordered by new id. Sort inside `compute` if order matters. Every scenario is computed on the same resamples, so `delta_ci_low/high` are paired CIs for the change vs baseline: the right interval for "does this fork matter?". Cost is bootstrap × scenarios runs of `compute`.
 
 ## 6. Planning mode (no data)
@@ -81,5 +77,5 @@ res = run_forks(data, compute_ranking, FORKS, kind="statistic", bootstrap=500,
 Rules:
 - **Never resample by the units being compared.** `cluster_resampler` gives each drawn cluster a new id, so resampling hospitals would destroy the hospital labels the contrast depends on. Resample the units nested inside them (patients, or rows); the hospital column is carried along unchanged.
 - Compute the baseline inside `compute` on the same data, as above, rather than against a fixed full-data global: each replicate then compares like with like.
-- Useful contrast statistics: difference or ratio between two groups; trend slope; Spearman correlation with the baseline ranking (baseline = 1 by construction); number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision).
+- Useful contrast statistics: difference or ratio between two groups; trend slope; for a per-period report, the latest period's value or its change from the previous period; Spearman correlation with the baseline ranking (baseline = 1 by construction); number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision).
 - Relative change (Δ rel) is not meaningful for contrasts that can be near zero or change sign; the engine leaves it blank for `kind="statistic"`.

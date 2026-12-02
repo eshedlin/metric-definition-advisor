@@ -22,6 +22,9 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 - **Lookback length** [7]: longer lookback finds more cases among people with sparse contact (rate up, differential by healthcare use).
 
 ### Mortality / case fatality
+- **Case ascertainment** [3]: explicit codes vs implicit (infection + organ dysfunction) vs clinical criteria (e.g. Sepsis-3 for sepsis). More intensive coding of milder cases dilutes the denominator and lowers case fatality, and coding intensity often differs between units.
+- **Present on admission** [2,4]: conditions arising in hospital vs on arrival.
+- **Risk adjustment** [11]: crude vs case-mix adjusted; required before attributing a gap between units to quality.
 - **Time zero** [4]: from admission vs discharge vs diagnosis; in-hospital only vs 30-day any place.
 - **Linkage to death registry** [10]: without it, out-of-hospital deaths are missing (rate down, differential by discharge destination).
 - **Unit** [1]: per patient (first episode) vs per episode.
@@ -72,9 +75,11 @@ Persistence is the duration from initiation to discontinuation of therapy; compl
 - **Valid doses** [3]: count doses given too early or not.
 
 ### Test positivity
-- **Unit** [1]: tests vs people tested (repeat testing of positives inflates per-test positivity).
-- **Denominator** [2]: all tests vs diagnostic only (screening tests dilute).
-- **Data vintage**: late-reported negatives lower positivity retrospectively.
+- **Unit** [1]: tests vs people tested; a per-person deduplication window (e.g. one test per person per N days). Repeat testing of positives inflates per-test positivity.
+- **Time anchor** [4]: collection vs result vs report date decides which month a test belongs to.
+- **Invalid / indeterminate results** [2,3]: excluded vs counted as negative (counting them as negative lowers positivity).
+- **Denominator** [2]: all tests vs diagnostic only (screening tests dilute); test type and specimen.
+- **Data vintage**: late-reported negatives lower positivity retrospectively. It can only be evaluated if the file has a received/report date or several snapshots; otherwise mark it not evaluable.
 
 ### Bed occupancy / utilisation
 - **Census time** [4]: midnight census vs time-weighted occupancy (day cases invisible at midnight).
@@ -123,6 +128,7 @@ Persistence is the duration from initiation to discontinuation of therapy; compl
 
 ### Engagement (DAU/MAU, stickiness)
 - **Active definition** [3]: any event vs a meaningful action; bots and internal users [2].
+- **Window length** [5]: 1 / 7 / 28 days. Longer windows raise and smooth the count and change what "active" means (breadth of reach vs habitual use); stickiness (DAU/MAU) depends on both lengths.
 - **Window alignment** [5]: calendar month vs rolling 28/30 days.
 
 ### Customer lifetime value

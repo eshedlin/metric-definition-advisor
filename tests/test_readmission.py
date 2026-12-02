@@ -62,7 +62,7 @@ def test_known_answers(over, expected):
 
 
 def test_planned_column_with_blanks_is_parsed():
-    # reviewer repro: a blank cell made pandas read floats ("1.0") and every flag became False
+    # a blank cell makes pandas read floats ("1.0"); flags must still parse
     col = pd.read_csv(__import__("io").StringIO("id,planned\n1,0\n2,1\n3,\n4,1\n"))["planned"]
     assert parse_flag(col).tolist() == [False, True, False, True]
     assert parse_flag(pd.Series(["yes", "no", None, "TRUE"])).tolist() == [True, False, False, True]
@@ -114,7 +114,7 @@ def test_cli_validation(tmp_path, extra, msg):
     assert r.returncode != 0 and msg in r.stderr
 
 
-# ---- round-1 code review reproductions -------------------------------------------------
+# ---- regression tests: episode construction, boundaries, CLI ------------------------------
 
 def test_nested_stay_does_not_break_transfer_chain_or_status():
     d = frame([(1, "2024-01-01", "2024-01-10", "transfer", 0, None),

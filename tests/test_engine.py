@@ -90,7 +90,7 @@ def test_unit_change_is_not_compared():
 
 
 def test_unit_missing_in_baseline_is_an_error():
-    # reviewer repro: baseline without "unit", alternative with it used to mark every row incomparable
+    # baseline without "unit" but an alternative with it must be an explicit error
     forks = {"den": {"options": ["a", "b"], "description": ""}}
 
     def c(d, cfg):
@@ -317,7 +317,7 @@ def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
 
 
 @pytest.mark.parametrize("d, lo, hi, cls", [
-    (-1.48, -2.54, -0.17, "indeterminate"),   # reviewer example: CI compatible with a 0.17 change
+    (-1.48, -2.54, -0.17, "indeterminate"),   # CI compatible with a 0.17 change
     (0.9, 0.2, 1.8, "indeterminate"),         # point below m, CI reaching past m: not dropped
     (2.0, 1.2, 2.8, "material"),
     (-2.0, -2.8, -1.0, "material"),
