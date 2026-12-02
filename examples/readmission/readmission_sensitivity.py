@@ -368,7 +368,7 @@ def compute(df, cfg, window, data_end, gap_days, has_status):
         num, den, unit = int(readm.sum()), int(is_index.sum()), "per index admission"
     else:
         per = pd.Series(readm[is_index]).groupby(pid[is_index]).any()
-        num, den, unit = int(per.sum()), int(len(per)), "per patient"
+        num, den, unit = int(per.sum()), int(len(per)), "% of patients readmitted in the period"
     out = {"numerator": num, "denominator": den, "unit": unit, "episodes": n}
     out.update({f"excl_{k}": v for k, v in excl.items()})
     return out

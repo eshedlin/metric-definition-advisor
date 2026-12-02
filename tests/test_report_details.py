@@ -193,7 +193,8 @@ def test_different_unit_rows_not_shown_as_percent_in_full_table():
     md = to_markdown(r, forks, "T")
     assert "20.39 dollars" in md and "2039" not in md
     rep = decision_report(r, forks, "T", 0.01)
-    assert "Also decided (a different quantity, not compared)**: u: dollars 20.39 dollars" in rep
+    assert ("- **u** decided: share (reference). Alternatives that measure a different quantity, not compared: "
+            "dollars: 20.39 dollars (other decisions at the reference)") in rep
 
 
 def test_estimate_config_non_integer_numerator_has_no_analytic_ci():
@@ -225,3 +226,17 @@ def test_untranslated_labels_are_reported():
     from fork_engine import _untranslated
     forks = {"a": {"options": [0, 1], "labels": {"en": {0: "no", 1: "yes"}, "he": {0: "לא"}}}}
     assert "a.labels[he][1]" in _untranslated(forks, {}, [], "he")
+
+
+def test_bundle_uses_the_runs_uncertainty_method(tmp_path):
+    pytest.importorskip("matplotlib")
+    r = run_forks(DF, comp, FORKS)
+    p = report_bundle(DF, comp, FORKS, r, str(tmp_path), "T", 0.01, bootstrap=50, resample=row_resampler())
+    assert any("differs from the run" in w for w in p["warnings"])
+
+
+def test_other_unit_format_from_unit_not_value():
+    from fork_engine import _other_unit, _plain
+    assert _other_unit(0.5, "dollars") == "0.5000 dollars"
+    assert _other_unit(0.274, "% of patients") == "27.4% (% of patients)"
+    assert _plain(32.8, False, 33.64) == "32.80"

@@ -7,7 +7,7 @@ Every section answers one question the reader has, in this order:
 |---|---|---|---|
 | 1 | Bottom line | What is the recommended definition for my purpose, what number does it give, how does it differ from the reference, and how many decisions really matter? | engine |
 | 1b | What this number is for | What is it meant to estimate, and which assumptions were made for me? | you |
-| 2 | Decisions that change the result, then unresolved ones | Which choices must I make carefully, what does each option measure, what do you recommend for my purpose, and why? | engine (cards); you add basis, certainty and what would resolve unresolved ones |
+| 2 | Decisions that change the result, then unresolved ones | Which choices must I make carefully, what does each option measure, what do you recommend for my purpose, and why? | engine (cards, with basis and certainty from `recommend`); you add what would resolve unresolved ones |
 | 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? | engine; you add one sentence on interactions |
 | 4 | Decisions that do not change the result | What can I settle by convention, and why that option? | engine |
 | 4b | Different quantities; could not be computed | Which options measure something else, and which could not be computed? | engine |
@@ -22,7 +22,7 @@ Language: write in the user's language. Every decision is shown as a **plain-lan
 
 ## Data mode: let the engine write it
 
-`report_bundle()` (in `scripts/fork_engine.py`) writes `report.md` with sections 1, 2, 3, 4, 4b, 5, 5b and the references, in that order: the bottom line (each recommended definition with its number, CI and every departure from the reference, any fork that has no recommendation, the reference, the range across the recommended definitions, the counts, the materiality and its basis), a rationale card per decision that matters (options, what each measures, when it is right, what it costs, result, change with CI, recommendation per purpose, convention, approximation note), the tree with each purpose's recommended path, the decisions that do not change the result with the reason for the recommended option, and the inventory. It also writes `forest.png`, `tree.png` and `full_table.md`. Do not rewrite these sections: add 1b, the basis and certainty of each recommendation in 2, a sentence on interactions in 3, section 6 and the rest of 7, and resolve or state every warning `report_bundle` returns. Show the images inline or attach them.
+`report_bundle()` (in `scripts/fork_engine.py`) writes `report.md` with sections 1, 2, 3, 4, 4b, 5, 5b and the references, in that order: the bottom line (each recommended definition with its number, CI and every departure from the reference, any fork that has no recommendation, the reference, the range across the recommended definitions, the counts, the materiality and its basis), a rationale card per decision that matters (options, what each measures, when it is right, what it costs, result, change with CI, recommendation per purpose, convention, approximation note), the tree with each purpose's recommended path, the decisions that do not change the result with the reason for the recommended option, and the inventory. It also writes `forest.png`, `tree.png` and `full_table.md`. Do not rewrite these sections: add 1b, what would resolve each unresolved decision in 2, a sentence on interactions in 3, section 6 and the rest of 7, and resolve or state every warning `report_bundle` returns. Show the images inline or attach them.
 
 ## Section contents
 
@@ -49,7 +49,7 @@ Question in plain words. A table with one row per option:
   numerator/denominator, which bias it avoids or accepts), convention/evidence (APA citation).
 - The rationale was written before the results were computed; the result column shows the
   cost of each choice, not which one is right.
-- Basis: data shown here / external evidence / assumption. Certainty: high / moderate / low.
+- Basis: data shown here / external evidence / assumption. Certainty: high / moderate / low (recorded in `recommend`; the engine prints them and lists low-certainty choices in the bottom line).
 - What would change if the other option were chosen (decision, ranking, trend).
 Then, separately: unresolved decisions (CI overlaps ±m) and what would resolve them.
 Sensitivity shows that a number moves, not which option is closer to the truth: say which

@@ -81,7 +81,7 @@ Write each fork as a **plain-language question** with plain-language options in 
 
 **Record the rationale before computing anything.** For every fork, store:
 - `rationale`: for each option, what it **measures**, when it is **right**, what you **give up**. Label assumptions as assumptions;
-- `recommend`: for **every** purpose, the recommended option and **why** (the report lists any fork left without one);
+- `recommend`: for **every** purpose, the recommended option, **why**, and its `basis` (data / external evidence / assumption) and `certainty` (high / moderate / low) (the report lists any fork left without a recommendation, and every low-certainty choice);
 - `convention`: what established measures do, with a verified citation (full APA entries in `references`).
 
 The numbers then show how much each choice costs; they never decide which option is right.
@@ -108,7 +108,7 @@ Classes, only with a paired CI: **material** (CI entirely beyond ±m), **negligi
 
 ## Output
 
-Full analysis: `references/output-template.md` gives the sections, what the engine writes and what you add (the "what this number is for" paragraph, basis and certainty, the recommended definition in prose, the appendix). Write in the user's language; keep code, column names and formulas in English.
+Full analysis: `references/output-template.md` gives the sections, what the engine writes and what you add (the "what this number is for" paragraph, a sentence on interactions, the recommended definition in prose, the appendix). Basis and certainty come from `recommend`; write them by hand only in aggregate and planning mode. Write in the user's language; keep code, column names and formulas in English.
 
 ## Principles
 

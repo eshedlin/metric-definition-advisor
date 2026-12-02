@@ -62,11 +62,11 @@ R = {
         "2dx_730": {"measures": t("diagnoses confirmed within two years", "אבחנות שאושרו תוך שנתיים"),
                     "use_when": t("follow-up visits are less frequent", "ביקורי המעקב פחות תכופים"),
                     "cost": t("needs two years of later data; more chance of a later unrelated record", "דורש שנתיים של נתונים מאוחרים; סיכוי גדול יותר לרשומה מאוחרת לא קשורה")}},
-    recommend={k: {"option": "2dx",
-                   "why": t("Confirmation removes one-off rule-out codes, and a year matches the visit cycle. But confirmation also misses true cases who are not seen again in time (the two-year window misses fewer), so neither one record nor confirmation is known to be right here.",
-                            "האישור מסיר קודים חד-פעמיים לשלילת מחלה, ושנה מתאימה למחזור הביקורים. אבל האישור גם מחמיץ מקרים אמיתיים שלא נראו שוב בזמן (חלון של שנתיים מחמיץ פחות), ולכן לא ידוע אם אבחנה אחת או אבחנה מאושרת נכונה כאן."),
-                   "basis": t("design logic only; needs validation of the code (PPV and sensitivity against chart review)",
-                              "היגיון התכנון בלבד; נדרש תיקוף של הקוד (ערך מנבא חיובי ורגישות מול בדיקת תיקים)"),
+    recommend={k: {"option": "2dx_730",
+                   "why": t("Confirmation removes one-off rule-out codes. Follow-up visits here recur after up to about 14 months, so a one-year window misses many true cases and a two-year window misses fewer; it still misses cases who die, leave or are not seen again.",
+                            "האישור מסיר קודים חד-פעמיים לשלילת מחלה. ביקורי המעקב כאן חוזרים אחרי עד כ-14 חודשים, ולכן חלון של שנה מחמיץ מקרים אמיתיים רבים וחלון של שנתיים מחמיץ פחות; הוא עדיין מחמיץ מקרים שנפטרו, עזבו או לא נראו שוב."),
+                   "basis": t("design logic and the visit pattern; the code itself needs validation (PPV and sensitivity against chart review)",
+                              "היגיון התכנון ודפוס הביקורים; הקוד עצמו דורש תיקוף (ערך מנבא חיובי ורגישות מול בדיקת תיקים)"),
                    "certainty": t("low", "נמוכה")} for k in ("burden", "trend")}),
  "denominator": dict(
     rationale={

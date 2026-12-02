@@ -479,6 +479,8 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     res.attrs["kind"] = kind
     res.attrs["level"] = level
     res.attrs["bootstrap"] = bootstrap
+    res.attrs["resample"] = resample
+    res.attrs["seed"] = seed
     res.attrs["is_base_cfg"] = is_base_cfg.tolist()
     return res
 
@@ -581,10 +583,10 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
         other_u = ("unit" in res and isinstance(r.get("unit"), str) and isinstance(res.iloc[0].get("unit"), str)
                    and r.get("unit") != res.iloc[0].get("unit"))
         if other_u:                    # a different quantity: unscaled, with its unit
-            pct_o = kind == "proportion"
-            est_c = _other_unit(r.estimate, r.unit, pct_o)
+            pct_o = _pct_unit(r.unit)
+            est_c = _other_unit(r.estimate, r.unit)
             ci = "" if _isnan(r.ci_low) or res.attrs.get("few_clusters") else \
-                f"{_plain(r.ci_low, pct_o)} to {_plain(r.ci_high, pct_o)}"
+                f"{_plain(r.ci_low, pct_o, r.estimate)} to {_plain(r.ci_high, pct_o, r.estimate)}"
         else:
             est_c = _fmt(r.estimate, kind, rate_scale, rate_unit)
         cells = [f"{r.scenario}{flag}", est_c, ci]
@@ -660,7 +662,8 @@ _TXT = {
         "no_m": "No materiality threshold set: decisions are listed by size but not classified",
         "m_basis": "basis", "m_nobasis": "basis not stated",
         "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
-        "also_decided": "Also decided (a different quantity, not compared)",
+        "decided": "decided", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
+        "alt_diff": "Alternatives that measure a different quantity, not compared", "others_ref": "other decisions at the reference",
         "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
         "boot": "percentile bootstrap, {b} resamples, paired across scenarios", "clusters": "{k} clusters",
         "warn50": "fewer than 50 clusters: intervals tend to be too narrow and classes anti-conservative",
@@ -709,7 +712,8 @@ _TXT = {
         "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
         "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
-        "also_decided": "הוחלט גם (מדד אחר, לא מושווה)",
+        "decided": "הוחלט", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
+        "alt_diff": "חלופות שמודדות מדד אחר, לא מושוות", "others_ref": "שאר ההחלטות לפי הייחוס",
         "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
         "boot": "bootstrap אחוזוני, {b} דגימות, מזווגות בין התרחישים", "clusters": "{k} אשכולות",
         "warn50": "פחות מ-50 אשכולות: רווחי הסמך נוטים להיות צרים מדי והסיווג מקל מדי",
@@ -974,17 +978,29 @@ def _dci(d, lo, hi, scale, pct, T):
     return out
 
 
-def _plain(x, pct=False):
-    return f"{100 * x:.1f}%" if pct and 0 <= x <= 1 else f"{x:,.4g}"
+def _plain(x, pct=False, ref=None):
+    """A value in another unit, unscaled, with four significant digits of ref (the estimate)
+    so an estimate and its CI bounds share the format. pct=True (the unit says "%") shows a
+    share as a percentage."""
+    ref = x if ref is None else ref
+    if _isnan(x):
+        return ""
+    if pct:
+        return f"{100 * x:.1f}%"
+    nd = max(0, 3 - int(math.floor(math.log10(abs(ref))))) if ref else 2
+    return f"{x:,.{nd}f}"
 
 
-def _other_unit(e, u, pct=False):
-    """A value in a different unit, shown with its unit: as a percentage when the metric is a
-    proportion and the value lies in [0, 1] (e.g. per patient instead of per admission),
-    otherwise as a plain number (e.g. dollars)."""
+def _pct_unit(u):
+    """A different unit is shown as a percentage only when it says so ("% of patients")."""
+    return isinstance(u, str) and "%" in u
+
+
+def _other_unit(e, u):
+    """A value in a different unit, shown with its unit (see _plain)."""
     if _isnan(e):
         return ""
-    return f"{100 * e:.1f}% ({u})" if pct and 0 <= e <= 1 else f"{e:,.4g} {u}"
+    return f"{_plain(e, _pct_unit(u))} ({u})" if _pct_unit(u) else f"{_plain(e)} {u}"
 
 
 def _qa(q, a):
@@ -1058,8 +1074,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
             val = f"{T['not_computable']} ({_ne_reason(info.get('note', '')) or info.get('note', '')})"
         else:
             if not same_unit(u):
-                ci = "" if few or _isnan(lo) else f"; {ci_lab}: {_plain(lo, pct)} {T['to']} {_plain(hi, pct)}"
-                val = f"{_other_unit(e, u, pct)}{ci} ({T['diff_q']})"
+                ci = "" if few or _isnan(lo) else f"; {ci_lab}: {_plain(lo, _pct_unit(u), e)} {T['to']} {_plain(hi, _pct_unit(u), e)}"
+                val = f"{_other_unit(e, u)}{ci} ({T['diff_q']})"
             else:
                 val = f"{_num(e, scale, pct)}{sfx}{ci_txt(lo, hi)}"
                 rec_vals.append(e)
@@ -1079,12 +1095,21 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
             L.append(f"  - {T['low_cert']}: " + "; ".join(low))
     L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high)}")
     nc = rk[rk.group == "not_compared"]
-    if not nc.empty:
-        items = []
-        for _, r in nc.iterrows():
+    for f in dict.fromkeys(nc.fork):
+        recs = {_recommend(forks, f, k)[0] for k in purposes} - {None}
+        if len(recs) == 1:
+            chosen = f"{_olabel(forks, f, next(iter(recs)))} ({T['rec_all']})"
+        elif recs:
+            chosen = f"{T['by_purpose']}"
+        else:
+            chosen = f"{_olabel(forks, f, base_cfg.get(f))} ({T['ref_mark']})"
+        alts = []
+        for _, r in nc[nc.fork == f].iterrows():
             u = r.get("unit") if "unit" in r else None
-            items.append(f"{_qa(r.question, r.alternative)} {_other_unit(r.estimate, u, pct) if isinstance(u, str) else _num(r.estimate, scale, pct)}")
-        L.append(f"- **{T['also_decided']}**: " + "; ".join(items))
+            v = _other_unit(r.estimate, u) if isinstance(u, str) else _num(r.estimate, scale, pct)
+            alts.append(f"{r.alternative}: {v}")
+        L.append(f"- **{_question(forks, f)}** {T['decided']}: {chosen}. {T['alt_diff']}: " + "; ".join(alts)
+                 + f" ({T['others_ref']})")
     if purposes:
         if len(rec_vals) > 1 and _num(min(rec_vals), scale, pct) != _num(max(rec_vals), scale, pct):
             L.append(f"- **{T['range']}**: {_num(min(rec_vals), scale, pct)} {T['to']} {_num(max(rec_vals), scale, pct)}{sfx}")
@@ -1149,7 +1174,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                     if _isnan(r.delta_abs):
                         u = r.get("unit") if "unit" in r else None
                         if isinstance(u, str):
-                            est = _other_unit(r.estimate, u, pct)
+                            est = _other_unit(r.estimate, u)
                         d = T["diff_q"]
                     else:
                         d = _dci(r.delta_abs, np.nan if few else r.get("delta_ci_low"),
@@ -1228,7 +1253,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 if g == "not_evaluable":
                     val = _ne_reason(r.note)
                 elif "unit" in r and isinstance(r.unit, str):
-                    val = _other_unit(r.estimate, r.unit, pct)
+                    val = _other_unit(r.estimate, r.unit)
                 else:
                     val = _num(r.estimate, scale, pct)
                 L.append(f"| {r.question} | {r.alternative} | {val} |")
@@ -1382,7 +1407,7 @@ def _hl_marks(tree, n, forks, T, recommended=None, scale=1.0, pct=True):
             key = h[3] if len(h) > 3 else None
             if recommended and key in recommended and not _isnan(recommended[key][0]):
                 e, u = recommended[key][0], recommended[key][3]
-                v = _other_unit(e, u, pct) if u and u != tree.get("base_unit") else _num(e, scale, pct)
+                v = _other_unit(e, u) if u and u != tree.get("base_unit") else _num(e, scale, pct)
                 txt += f"; {T['rec_value']}: {v}"
             out.append(txt + ")")
         else:
@@ -1413,8 +1438,8 @@ def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0,
                 L.append(f"{ind}- *{T['not_computable']}*")
                 return
             if u and u != tree.get("base_unit"):              # different quantity
-                ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_plain(lo, pct)} {T['to']} {_plain(hi, pct)})"
-                L.append(f"{ind}- {T['leaf']}**{_other_unit(e, u, pct)}**{ci} [{T['diff_q']}]"
+                ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_plain(lo, _pct_unit(u), e)} {T['to']} {_plain(hi, _pct_unit(u), e)})"
+                L.append(f"{ind}- {T['leaf']}**{_other_unit(e, u)}**{ci} [{T['diff_q']}]"
                          + (f" ← {'; '.join(_hl_marks(tree, n, forks, T, recommended, scale, pct))}"
                             if _hl_marks(tree, n, forks, T, recommended, scale, pct) else ""))
                 return
@@ -1618,8 +1643,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     for d, yy, n in items:
         e, lo, hi, u = n["leaf"]
         other = u and u != tree.get("base_unit")
-        lbl = ((f"{e:,.4g}" if other and not _isnan(e) and not (pct and 0 <= e <= 1) else _num(e, scale, pct))
-               or "n/a") + ("*" if other else "")
+        lbl = ((_plain(e, _pct_unit(u)) if other else _num(e, scale, pct)) or "n/a") + ("*" if other else "")
         cols = [col for _, cfg, col, _o in hl if _matches(n, cfg)]
         is_ref = _matches(n, base)
         ec = cols[0] if cols else ("#5f5e5a" if is_ref else "#d3d1c7")
@@ -1750,8 +1774,8 @@ def re_latin(x):
 
 def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_dir: str, title: str,
                   materiality: float | None = None, lang: str = "en", scale: float = 1.0, unit: str = "",
-                  not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int = 0,
-                  resample: Callable | None = None, seed: int = 0, progress: bool = False,
+                  not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int | None = None,
+                  resample: Callable | None = None, seed: int | None = None, progress: bool = False,
                   purposes: dict | None = None, references: list[str] | None = None,
                   inventory: list | None = None, materiality_note: str | dict | None = None) -> dict:
     """Write the full decision package to out_dir and return the file paths:
@@ -1762,6 +1786,14 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
     import sys
     _check_lang(lang)
     no_dim = _validate_inventory(forks, inventory)
+    # the tree and the recommended estimates use the same uncertainty method as res
+    early = []
+    if bootstrap is not None and bootstrap != res.attrs.get("bootstrap", 0):
+        early.append(f"bootstrap={bootstrap} differs from the run ({res.attrs.get('bootstrap', 0)}): "
+                     "the run's value is used so that every interval in the report has the same method")
+    bootstrap = res.attrs.get("bootstrap", 0)
+    resample = resample if resample is not None else res.attrs.get("resample")
+    seed = seed if seed is not None else res.attrs.get("seed", 0)
     os.makedirs(out_dir, exist_ok=True)
     kind = res.attrs.get("kind", "proportion")
     paths = {k: os.path.join(out_dir, v) for k, v in
@@ -1787,7 +1819,7 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
                          not_checkable=not_checkable, tree=tree, plot_path="forest.png" if have_plots else None,
                          purposes=purposes, recommended=recommended, references=references,
                          inventory=inventory, materiality_note=materiality_note, rec_info=rec_info)
-    warnings = []
+    warnings = list(early)
     missing = check_inventory(forks, inventory)
     if missing:
         warnings.append("no decision considered for: " + ", ".join(missing))
