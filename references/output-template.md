@@ -1,54 +1,80 @@
 # Output template (full analysis)
 
-Write in the user's language. Keep code, column names and formulas in English. If the user writes Hebrew or Arabic, start every line, list item and first table column with a word in that language so right-to-left rendering stays correct: in tables put the translated fork label first and the code identifier after it (e.g. "תקופת ניקוי (`washout_years`)"). Code blocks and formulas are exempt.
+The reader is deciding how to define a metric. Lead with the decision, not the method.
+Every section answers one question the reader has, in this order:
+
+| # | Section | The reader's question |
+|---|---|---|
+| 1 | Bottom line | What is the number, how much does it depend on the definition, and how many decisions really matter? |
+| 2 | Decisions that change the result | Which choices must I make carefully, what do you recommend, and why? |
+| 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? |
+| 4 | Decisions that do not change the result | What can I settle by convention without debate? |
+| 5 | What cannot be checked | Which choices were made for me by the data, and what could they hide? |
+| 6 | Recommended definition | What exactly do I implement? |
+| 7 | Appendix | How was this computed, and can I verify it? |
+
+Language: write in the user's language. Every decision is shown as a **plain-language question** with **plain-language options** (set `question` and `labels` on each fork), never as a code identifier. In Hebrew or Arabic, start every line, list item and first table column with a word in that language; code blocks and formulas are exempt.
+
+**Sorting rule** (everywhere decisions are listed, and in the forest plot): first by group (changes the result, then unresolved, then does not change the result), and within a group by the **size** of the change regardless of its sign. A clear −2.4 comes before an uncertain +0.1.
+
+## Data mode: let the engine write it
+
+`report_bundle()` (in `scripts/fork_engine.py`) writes sections 1–5 and the appendix table:
+`report.md`, `forest.png` (every alternative's change with its CI, sorted as above, with the ±materiality band) and `tree.png` (decision tree, baseline path highlighted). Then add sections 1b, 2's "why", 6 and 7's prose yourself, as below. Show the images inline or attach them.
+
+## Section contents
 
 ```
-## 1. Estimand and assumptions
+## 1. Bottom line                                   (3 lines, no more)
+- The number under the recommended definition, with its 95% CI.
+- Range across the decisions that change the result or are unresolved.
+- How many decisions change the result; how many are unresolved; the materiality m and where it came from
+  (user / gap between compared units / precision fallback = CI half-width, then also judge by relative change).
+Below it: the forest plot.
+
+## 1b. What this number is for                      (2-3 lines)
 The metric is meant to estimate ___ among ___ during ___, in order to ___.
-Mode: data / aggregate / planning.
-Materiality: ___ (source: user / benchmark or between-unit gap / precision-based fallback = CI half-width; if fallback, also judge by Δ rel).
-If the purpose is comparison: the contrast quantified (difference, ratio, slope, rank statistic).
-Assumptions made without confirmation: ...
-If the user could not be asked: how the recommendation would change under the main alternative purpose.
+Assumptions made without the user's confirmation, and how the recommendation would change
+under the main alternative purpose if the user could not be asked.
 
-## 2. Recommended definition
-Headline estimate under it, followed by the range across the material forks (so the reader sees how much the number depends on the definition).
-One paragraph precise enough to implement without questions:
-unit, eligibility, exclusions, event, time zero, window and boundary,
-episode rules, washout, censoring rule, competing events, coverage,
-attribution, summary/adjustment.
+## 2. Decisions that change the result              (one block per decision, largest first)
+Question in plain words.
+- Options and their results (number, change vs baseline, 95% CI of the change).
+- Recommendation and why: logic (fits the purpose), mathematics (what it does to
+  numerator/denominator, which bias it avoids or accepts), convention/evidence (APA citation).
+- Basis: data shown here / external evidence / assumption. Certainty: high / moderate / low.
+- What would change if the other option were chosen (decision, ranking, trend).
+Then, separately: unresolved decisions (CI overlaps ±m) and what would resolve them.
+Sensitivity shows that a number moves, not which option is closer to the truth: say which
+option is closer to the truth only when validation evidence or design logic supports it.
 
-## 3. Fork table
-| Fork | Options | Acts on (num/den, who) | Expected direction | Chosen | Why | Basis | Certainty |
-Basis = data shown here / external evidence (cite) / assumption.
-Certainty = high / moderate / low.
+## 3. Decision paths
+The tree (tree.png and the indented list): the important decisions combined, every path's
+result, the baseline path marked. Point out where one decision makes another irrelevant
+or where two decisions together move the number more than either alone.
 
-## 4. Quantified impact
-Data mode: sensitivity table (estimate, CI, Δ num and Δ den where the metric has them, Δ abs with paired CI, Δ rel where meaningful),
-then forks ranked by size. State the CI method.
-Aggregate mode: the §3 formula with the real counts, arithmetic shown.
-Planning mode: expected direction + the formula that determines magnitude.
+## 4. Decisions that do not change the result      (one line each, largest first)
+Question, alternative, change. "Settle by convention: ___."
 
-## 5. Materiality classification
-Using the paired CI of each change and the materiality m:
-- Material: CI entirely beyond ±m. Say what decision, ranking or trend would change.
-- Indeterminate: CI overlaps ±m. Say what would resolve it (more data, validation).
-- Negligible: CI entirely within ±m. Can be settled by convention.
-State B; classes near a boundary can flip with bootstrap noise.
-Aggregate or planning mode (no paired CI): report the point change vs m, labelled "uncertainty not assessed", as the engine does; do not force a class.
+## 5. What cannot be checked in these data
+Each decision the data do not allow testing (no dates, precomputed flags, no linkage, ...),
+what it could hide, and its likely direction.
 
-## 6. What sensitivity does and does not show
-Which options are known to be closer to the truth (validation evidence, design logic)
-versus which only differ. Where no evidence exists, say so.
-
-## 7. Limits of inference
-Residual biases with their direction; what would remove them
-(linkage, longer data, validation study, risk adjustment).
-
-## 8. Methods reporting paragraph
-Every fork with its chosen option, suitable for a methods section
+## 6. Recommended definition
+One paragraph precise enough to implement without questions: unit, eligibility, exclusions,
+event, time zero, window and boundary, episode rules, washout, censoring rule, competing
+events, coverage, attribution, summary/adjustment. Then a methods-section paragraph
 (aligned with RECORD for routinely collected health data).
 
-## 9. References (APA 7)
-Only verified sources. Mark anything unverified.
+## 7. Appendix
+Full table (full_table.md: numerators, denominators, CIs, CI method, B, number of clusters),
+data profile, code, references (APA 7, only verified sources; mark anything unverified).
 ```
+
+## Aggregate and planning mode
+
+Same order. There is no paired CI, so no decision is classed as changing or not changing the result: list decisions by the size of the point change (aggregate mode, arithmetic shown) or by expected direction and the formula that sets the size (planning mode), labelled "uncertainty not assessed". Skip the tree unless the joint combinations can be computed.
+
+## Quick answer
+
+Two to five sentences: the recommendation for the one or two decisions asked about, the reason, the expected direction and size of the difference, one verified reference if one exists. No class without a paired CI. Offer the full analysis.

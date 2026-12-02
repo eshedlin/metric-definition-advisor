@@ -553,7 +553,8 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
         " pp" if rate_unit == "%" else (f" {rate_unit}" if rate_unit else ""))
     dscale = 100 if kind == "proportion" else rate_scale
     L = [f"# {title}", "", "## Baseline definition", ""]
-    L += [f"- **{k}** = `{base.get(k)}`: {f['description']}" for k, f in forks.items()]
+    L += [f"- **{k}** = `{base.get(k)}`: {f.get('description') or _pick(f.get('question')) or ''}"
+          for k, f in forks.items()]
     L += ["", f"CI method: {res.attrs.get('ci_method', 'analytic')}, level {level:.0%}."]
     has_nd = "numerator" in res
     has_dci = "delta_ci_low" in res and not res.attrs.get("few_clusters")
@@ -621,3 +622,511 @@ def rank_markdown(res: pd.DataFrame, scale: float | None = None, unit: str = "")
         rel = "" if _isnan(x.delta_rel) else f"{100 * x.delta_rel:+.1f}%"
         L.append(f"| {x.fork} | {x.option} | {x.estimate * scale:.2f} | {x.delta_abs * scale:+.2f} | {rel} |")
     return "\n".join(L)
+
+
+# --------------------------------------------------------------------------- decision outputs
+#
+# Optional, plain-language metadata per fork (recommended for every report):
+#   FORKS[name]["question"] = "Count every admission, or only each patient's first?"
+#   FORKS[name]["labels"]   = {"encounter": "every admission", "first_encounter": "first only"}
+
+_TXT = {
+    "en": {
+        "bottom": "Bottom line", "baseline": "Baseline definition", "range": "Range across the decisions that matter or are unresolved",
+        "n_matter": "Decisions that change the result", "n_unres": "Unresolved", "to": "to",
+        "material": "Decisions that change the result", "indeterminate": "Unresolved (the data cannot tell)",
+        "negligible": "Decisions that do not change the result", "not_compared": "Different quantity (not compared)",
+        "not_evaluable": "Could not be computed", "not_checkable": "Cannot be checked in these data",
+        "point_only": "Uncertainty not assessed (no bootstrap)", "question": "Question", "choice": "Alternative",
+        "result": "Result", "change": "Change", "ci": "95% CI", "m": "materiality",
+        "tree": "Decision paths", "irrelevant": "not relevant on this path", "base_mark": "baseline",
+        "fixed": "Held at baseline in the tree",
+        "small": "Smaller decisions added to show how decisions interact",
+        "far": "red result = differs from the baseline by at least the materiality",
+        "lg": ["changes the result", "unresolved", "does not change it", "±materiality"],
+    },
+    "he": {
+        "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס", "range": "טווח בין ההחלטות שמשנות או שלא הוכרעו",
+        "n_matter": "החלטות שמשנות את התוצאה", "n_unres": "לא מוכרעות", "to": "עד",
+        "material": "החלטות שמשנות את התוצאה", "indeterminate": "לא מוכרע: הנתונים לא מכריעים",
+        "negligible": "החלטות שלא משנות את התוצאה", "not_compared": "מדד אחר, לא מושווה",
+        "not_evaluable": "לא ניתן לחישוב", "not_checkable": "לא ניתן לבדיקה בנתונים האלה",
+        "point_only": "אי ודאות לא הוערכה (בלי bootstrap)", "question": "שאלה", "choice": "חלופה",
+        "result": "תוצאה", "change": "שינוי", "ci": "רווח סמך 95%", "m": "סף מהותיות",
+        "tree": "מסלולי ההחלטה", "irrelevant": "לא רלוונטית במסלול הזה", "base_mark": "בסיס",
+        "fixed": "קבועות על הבסיס בעץ",
+        "small": "החלטות קטנות שנוספו לעץ כדי להראות את התלות בין ההחלטות",
+        "far": "תוצאה באדום: שונה מהבסיס לפחות בסף המהותיות",
+        "lg": ["משנה את התוצאה", "לא מוכרע", "לא משנה", "סף המהותיות"],
+    },
+}
+
+_GROUP_ORDER = ["material", "indeterminate", "point_only", "negligible", "not_compared", "not_evaluable"]
+
+
+_LANG = ["en"]   # current report language, set by the report functions
+
+
+def _pick(x):
+    """A text field may be a string or a {"en": ..., "he": ...} dict."""
+    if isinstance(x, dict) and any(k in x for k in _TXT):
+        return x.get(_LANG[0]) or x.get("en") or next(iter(x.values()))
+    return x
+
+
+def _question(forks, f):
+    m = forks.get(f, {})
+    return _pick(m.get("question")) or m.get("description") or f
+
+
+def _olabel(forks, f, opt):
+    lab = m = forks.get(f, {}).get("labels", {})
+    if isinstance(m, dict) and any(k in m for k in _TXT) and all(isinstance(v, dict) for v in m.values()):
+        lab = m.get(_LANG[0]) or m.get("en") or {}
+    return str(lab.get(opt, opt))
+
+
+def _group(r, materiality, has_dci, few):
+    if str(r.note).startswith("not evaluable"):
+        return "not_evaluable"
+    if _isnan(r.delta_abs):
+        return "not_compared"
+    if materiality is None:
+        return "point_only"
+    cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci and not few)
+    if cls == "material":
+        return "material"
+    if cls == "negligible":
+        return "negligible"
+    if cls.startswith("indeterminate"):
+        return "indeterminate"
+    return "point_only"
+
+
+def ranked_decisions(res: pd.DataFrame, forks: dict, materiality: float | None) -> pd.DataFrame:
+    """One row per alternative (one-fork-at-a-time scenarios), with its group, sorted:
+    first by group (changes the result > unresolved > not assessed > does not change >
+    different quantity > not computable), then by the size of the change, regardless of
+    its sign. So a clear -2.4 comes before an uncertain +0.1."""
+    has_dci = "delta_ci_low" in res
+    few = bool(res.attrs.get("few_clusters"))
+    o = res[(res.fork != "") & (res.fork != "grid")].copy()
+    o["group"] = [_group(r, materiality, has_dci, few) for _, r in o.iterrows()]
+    o["_g"] = o["group"].map({g: i for i, g in enumerate(_GROUP_ORDER)})
+    o["_a"] = o["delta_abs"].abs().fillna(-1)
+    o["question"] = [_question(forks, f) for f in o.fork]
+    o["alternative"] = [_olabel(forks, f, v) for f, v in zip(o.fork, o.option)]
+    return o.sort_values(["_g", "_a"], ascending=[True, False]).drop(columns=["_g", "_a"]).reset_index(drop=True)
+
+
+def _num(x, scale, pct):
+    if _isnan(x):
+        return ""
+    return f"{100 * x:.1f}%" if pct else f"{x * scale:.3g}"
+
+
+def _dnum(x, scale, pct):
+    if _isnan(x):
+        return ""
+    if pct:
+        v = 100 * x
+        return f"{v:+.2f} pp" if abs(v) < 0.1 else f"{v:+.1f} pp"
+    return f"{x * scale:+.3g}"
+
+
+def _qa(q, a):
+    return f"{q} {a}" if str(q).rstrip().endswith("?") else f"{q}: {a}"
+
+
+def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: float | None = None,
+                    lang: str = "en", scale: float = 1.0, unit: str = "",
+                    not_checkable: list[str] | None = None, tree: dict | None = None,
+                    plot_path: str | None = None) -> str:
+    """Decision-first Markdown report: bottom line, then the decisions grouped by whether
+    they change the result (sorted by size of change, any sign), what cannot be checked,
+    the decision tree (optional) and a pointer to the full table (to_markdown)."""
+    _LANG[0] = lang
+    T = _TXT[lang]
+    kind = res.attrs.get("kind", "proportion")
+    pct = kind == "proportion" or unit == "%"
+    if unit == "%":
+        scale = 100
+    base = res.iloc[0]
+    rk = ranked_decisions(res, forks, materiality)
+    rel = rk[rk.group.isin(["material", "indeterminate"])]
+    ests = [base.estimate] + rel.estimate.tolist()
+    n_mat = rel.loc[rel.group == "material", "fork"].nunique()
+    n_ind = rel.loc[rel.group == "indeterminate", "fork"].nunique() - len(
+        set(rel.loc[rel.group == "indeterminate", "fork"]) & set(rel.loc[rel.group == "material", "fork"]))
+    sfx = "" if pct else (f" {unit}" if unit else "")
+    L = [f"# {title}", "", f"## {T['bottom']}", ""]
+    ci = "" if _isnan(base.ci_low) else f"; {T['ci']}: {_num(base.ci_low, scale, pct)} {T['to']} {_num(base.ci_high, scale, pct)}"
+    L.append(f"- **{T['baseline']}**: {_num(base.estimate, scale, pct)}{sfx}{ci}")
+    if len(rel):
+        L.append(f"- **{T['range']}**: {_num(min(ests), scale, pct)} {T['to']} {_num(max(ests), scale, pct)}{sfx}")
+    L.append(f"- **{T['n_matter']}**: {n_mat}; **{T['n_unres']}**: {max(n_ind, 0)}"
+             + (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}" if materiality is not None else ""))
+    if plot_path:
+        L += ["", f"![]({plot_path})"]
+    for g in _GROUP_ORDER:
+        sub = rk[rk.group == g]
+        if sub.empty:
+            continue
+        L += ["", f"## {T[g]}", ""]
+        if g in ("material", "indeterminate", "point_only"):
+            L += [f"| {T['question']} | {T['choice']} | {T['result']} | {T['change']} | {T['ci']} |", "|---|---|---|---|---|"]
+            for _, r in sub.iterrows():
+                dci = ("" if _isnan(r.get("delta_ci_low")) else
+                       f"{_dnum(r.delta_ci_low, scale, pct)} {T['to']} {_dnum(r.delta_ci_high, scale, pct)}")
+                L.append(f"| {r.question} | {r.alternative} | {_num(r.estimate, scale, pct)} | "
+                         f"{_dnum(r.delta_abs, scale, pct)} | {dci} |")
+        elif g == "negligible":
+            L += [f"| {T['question']} | {T['choice']} | {T['change']} |", "|---|---|---|"]
+            for _, r in sub.iterrows():
+                L.append(f"| {r.question} | {r.alternative} | {_dnum(r.delta_abs, scale, pct)} |")
+        else:
+            L += [f"| {T['question']} | {T['choice']} | {T['result']} |", "|---|---|---|"]
+            for _, r in sub.iterrows():
+                val = _num(r.estimate, scale, pct)
+                extra = f", {r.unit}" if val and "unit" in r and isinstance(r.unit, str) else ""
+                L.append(f"| {r.question} | {r.alternative} | {val}{extra} |")
+    if not_checkable:
+        L += ["", f"## {T['not_checkable']}", ""] + [f"- {x}" for x in not_checkable]
+    if tree:
+        L += ["", f"## {T['tree']}", "", tree_markdown(tree, forks, lang=lang, scale=scale, unit=unit,
+                                                        kind=kind)]
+    return "\n".join(L)
+
+
+# ----- decision tree
+
+def decision_tree(data, compute: Callable, forks: dict, res: pd.DataFrame, materiality: float | None,
+                  max_forks: int = 3, kind: str | None = None, bootstrap: int = 0,
+                  resample: Callable | None = None, seed: int = 0, progress: bool = False,
+                  fill: bool = True) -> dict:
+    """Full combination of the decisions that change the result or are unresolved (at most
+    max_forks, the largest first), computed jointly so interactions show. A decision that
+    makes no difference given the earlier ones on a path is collapsed ("not relevant on this
+    path"). Decisions are ordered to give the most compact tree (ties: largest effect first).
+    If fewer than max_forks decisions matter and fill=True, the largest remaining
+    decisions are added (and labelled) so interactions can still be seen. Other decisions
+    stay at their baseline. Returns a nested dict for tree_markdown."""
+    kind = kind or res.attrs.get("kind", "proportion")
+    rk = ranked_decisions(res, forks, materiality)
+    keep = rk[rk.group.isin(["material", "indeterminate", "point_only"])]
+    if materiality is not None and "point_only" in set(keep.group):
+        keep = keep[(keep.group != "point_only") | (keep.delta_abs.abs() >= materiality)]
+    order = list(dict.fromkeys(keep.fork))[:max_forks]
+    added = []
+    if fill and len(order) < max_forks:
+        rest = rk[rk.group.isin(["negligible", "point_only"]) & ~rk.fork.isin(order)]
+        added = list(dict.fromkeys(rest.fork))[:max_forks - len(order)]
+        order += added
+    base = res.attrs["baseline"]
+    fixed = [f for f in forks if f not in order]
+    if not order:
+        b = res.iloc[0]
+        return {"forks": [], "fixed": fixed, "added": [], "base": base,
+                "root": {"leaf": (b.estimate, b.ci_low, b.ci_high, None), "path": {}}}
+    g = run_forks(data, compute, forks, baseline={k: base[k] for k in forks}, grid=order, subset=order,
+                  kind=kind, bootstrap=bootstrap, resample=resample, seed=seed, progress=progress)
+    leaves = {}
+    scen = [sc for sc in _scenarios(forks, base, order) if sc[1] in ("", "grid") or sc[1] in order]
+    for (_, r), sc in zip(g.iterrows(), scen):
+        if r.fork == "grid":
+            u = r.get("unit") if "unit" in g and isinstance(r.get("unit"), str) else None
+            leaves[tuple(sc[3][f] for f in order)] = (r.estimate, r.ci_low, r.ci_high, u)
+
+    def build(path, rem):
+        if not rem:
+            return {"leaf": leaves[tuple(path[f] for f in order)], "path": {f: path[f] for f in order}}
+        f = rem[0]
+        kids = {o: build({**path, f: o}, rem[1:]) for o in forks[f]["options"]}
+
+        def sig(n):
+            return [round(v[0], 12) for v in _leaves(n)]
+        first = sig(next(iter(kids.values())))
+        if all(sig(k) == first for k in kids.values()):
+            node = build({**path, f: base[f]}, rem[1:])
+            node.setdefault("irrelevant", []).insert(0, f)
+            return node
+        return {"fork": f, "children": kids, "path": dict(path)}
+
+    # The leaves are the same for every ordering of the decisions; choose the ordering that
+    # gives the most compact tree (dependencies between decisions collapse branches), and on
+    # ties keep the order of effect size.
+    best = None
+    for perm in itertools.permutations(order):
+        t = build({}, list(perm))
+        n = len(_leaves(t))
+        if best is None or n < best[0]:
+            best = (n, list(perm), t)
+    base_unit = res.iloc[0].get("unit") if "unit" in res else None
+    return {"forks": best[1], "fixed": fixed, "added": added, "base": base, "base_unit": base_unit,
+            "root": best[2]}
+
+
+def _leaves(n):
+    if "leaf" in n:
+        return [n["leaf"]]
+    out = []
+    for k in n["children"].values():
+        out += _leaves(k)
+    return out
+
+
+def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0, unit: str = "",
+                  kind: str = "proportion") -> str:
+    """Render a decision_tree() as an indented Markdown list; the baseline path is marked."""
+    _LANG[0] = lang
+    T = _TXT[lang]
+    pct = kind == "proportion" or unit == "%"
+    if unit == "%":
+        scale = 100
+    base = tree["base"]
+    L = []
+
+    def on_base(path):
+        return all(base[k] == v for k, v in path.items())
+
+    def walk(n, depth, path):
+        ind = "  " * depth
+        for f in n.get("irrelevant", []):
+            L.append(f"{ind}- *{_question(forks, f)}: {T['irrelevant']}*")
+        if "leaf" in n:
+            e, lo, hi, u = n["leaf"]
+            ci = "" if _isnan(lo) else f" ({_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)})"
+            other = f" [{u}]" if u and u != tree.get("base_unit") else ""  # different quantity
+            mark = f" ← {T['base_mark']}" if on_base(n["path"]) else ""
+            L.append(f"{ind}- **{_num(e, scale, pct)}**{ci}{other}{mark}")
+            return
+        f = n["fork"]
+        L.append(f"{ind}- {_question(forks, f)}")
+        for o, child in n["children"].items():
+            L.append(f"{ind}  - {_olabel(forks, f, o)}")
+            walk(child, depth + 2, {**path, f: o})
+
+    walk(tree["root"], 0, {})
+    if tree.get("added"):
+        L += ["", f"{T['small']}: " + "; ".join(_question(forks, f) for f in tree["added"])]
+    if tree["fixed"]:
+        L += ["", f"{T['fixed']}: " + "; ".join(_question(forks, f) for f in tree["fixed"])]
+    return "\n".join(L)
+
+
+# ----- forest plot
+
+_HEB = __import__("re").compile(r"[֐-׿]")
+
+
+def _rtl(s: str) -> str:
+    """Visual order for right-to-left text in matplotlib (uses python-bidi if installed)."""
+    if not _HEB.search(s):
+        return s
+    try:
+        from bidi.algorithm import get_display
+        return get_display(s)
+    except ImportError:
+        import re
+        mirror = str.maketrans("()[]{}<>", ")(][}{><")
+        heb = "\u0590-\u05FF"
+        runs = re.findall(f"[{heb}\\s\"'\u05f3\u05f4]+|[^{heb}\\s]+", s)
+        out = []
+        for r in reversed(runs):
+            if _HEB.search(r):
+                out.append(r[::-1])
+            elif not re.search(r"[A-Za-z0-9]", r):
+                out.append(r[::-1].translate(mirror))
+            else:
+                out.append(r)
+        return "".join(out)
+
+
+def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | None = None,
+                lang: str = "en", scale: float | None = None, unit: str = "", max_rows: int = 15) -> str:
+    """PNG of every alternative's change vs baseline with its paired CI, sorted like the
+    report (decisions that matter on top), with the ±materiality band. Needs matplotlib."""
+    _LANG[0] = lang
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    kind = res.attrs.get("kind", "proportion")
+    pct = kind == "proportion" or unit == "%"
+    s = 100 if pct else (scale or 1.0)
+    T = _TXT[lang]
+    rk = ranked_decisions(res, forks, materiality)
+    rk = rk[rk.delta_abs.notna()].head(max_rows).iloc[::-1]
+    colors = {"material": "#ec4647", "indeterminate": "#f2a600", "point_only": "#f2a600", "negligible": "#888780"}
+    fig, ax = plt.subplots(figsize=(8, 0.55 * len(rk) + 1.6), dpi=150)
+    if materiality is not None:
+        ax.axvspan(-materiality * s, materiality * s, color="#fbe9c6", zorder=0)
+    ax.axvline(0, color="#b4b2a9", lw=1, zorder=1)
+    for i, (_, r) in enumerate(rk.iterrows()):
+        c = colors.get(r.group, "#888780")
+        if not _isnan(r.get("delta_ci_low")):
+            ax.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2, zorder=2)
+        ax.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3)
+    ax.set_yticks(range(len(rk)))
+    ax.set_yticklabels([_rtl(_qa(q, a)) for q, a in zip(rk.question, rk.alternative)], fontsize=8)
+    ax.set_xlabel(_rtl(T["change"]) + (" (pp)" if pct else (f" ({unit})" if unit else "")))
+    for sp in ("top", "right"):
+        ax.spines[sp].set_visible(False)
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    lg = T["lg"]
+    h = [Line2D([], [], color="#ec4647", marker="o", lw=2, label=_rtl(lg[0])),
+         Line2D([], [], color="#f2a600", marker="s", lw=2, label=_rtl(lg[1])),
+         Line2D([], [], color="#888780", marker="s", lw=2, label=_rtl(lg[2]))]
+    if materiality is not None:
+        h.append(Patch(color="#fbe9c6", label=_rtl(lg[3])))
+    fig.legend(handles=h, fontsize=7, loc="upper center", ncol=len(h), frameon=False)
+    fig.tight_layout(rect=(0, 0, 1, 0.95))
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float = 1.0, unit: str = "",
+              kind: str = "proportion", materiality: float | None = None) -> str:
+    """PNG of a decision_tree(): decisions as nodes, options on the branches, results at the
+    leaves (largest at the top of each split), baseline path highlighted. Leaves whose result
+    differs from the baseline by at least the materiality are marked. Needs matplotlib."""
+    _LANG[0] = lang
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    T = _TXT[lang]
+    pct = kind == "proportion" or unit == "%"
+    if unit == "%":
+        scale = 100
+    base = tree["base"]
+    root = tree["root"]
+    base_val = None
+    for lf in _leaf_nodes(root):
+        if all(base[k] == v for k, v in lf["path"].items()):
+            base_val = lf["leaf"][0]
+    rtl = lang == "he"
+    sx = -1 if rtl else 1
+    items, edges, nodes = [], [], []
+    y = [0]
+
+    def lay(n, depth):
+        if "leaf" in n:
+            yy = y[0]
+            y[0] += 1
+            items.append((depth, yy, n))
+            return yy
+        kids = sorted(n["children"].items(), key=lambda kv: -max(l[0] for l in _leaves(kv[1])))
+        ys = []
+        for o, ch in kids:
+            cy = lay(ch, depth + 1)
+            ys.append((o, cy, ch))
+        my = sum(c for _, c, _ in ys) / len(ys)
+        nodes.append((depth, my, n))
+        for o, cy, ch in ys:
+            edges.append((depth, my, depth + 1, cy, _olabel(forks, n["fork"], o), ch))
+        return my
+
+    import textwrap
+    lay(root, 0)
+    n_leaf = max(1, y[0])
+    depth_max = max(d for d, _, _ in items)
+    fig, ax = plt.subplots(figsize=(3.0 * (depth_max + 1) + 1.5, 0.55 * n_leaf + 1.6), dpi=150)
+
+    def on_base(n):
+        return all(base[k] == v for k, v in n.get("path", {}).items())
+
+    for d0, y0, d1, y1, lab, ch in edges:
+        hot = on_base(ch) and all(base[k] == v for k, v in _first_path(ch).items())
+        col = "#ec4647" if hot else "#b4b2a9"
+        ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color=col,
+                lw=2 if hot else 1, zorder=1)
+        ax.text(sx * (d0 + 0.53), y1 - 0.1, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=6.5,
+                ha="right" if rtl else "left", va="bottom", color="#444441", zorder=4)
+    for d, yy, n in nodes:
+        lines = textwrap.wrap(_question(forks, n["fork"]), 24)
+        ax.text(sx * d, yy, "\n".join(_rtl(x) for x in lines), fontsize=7.5, ha="center", va="center",
+                bbox=dict(boxstyle="round,pad=0.3", fc="#f1efe8", ec="#b4b2a9", lw=0.5), zorder=3)
+    for d, yy, n in items:
+        e, lo, hi, u = n["leaf"]
+        other = u and u != tree.get("base_unit")
+        lbl = _num(e, scale, pct) + ("*" if other else "")
+        far = (materiality is not None and base_val is not None and not other
+               and abs(e - base_val) >= materiality)
+        isb = all(base[k] == v for k, v in n["path"].items())
+        ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=9, ha="center", va="center",
+                fontweight="bold" if isb else "normal",
+                color="#ec4647" if (isb or far) else "#2c2c2a",
+                bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="#ec4647" if isb else "#d3d1c7", lw=0.8))
+        ax.plot([sx * d, sx * (depth_max + 0.6)], [yy, yy], color="#d3d1c7", lw=0.6, ls=":", zorder=0)
+    ax.set_xlim(sorted([sx * -0.8, sx * (depth_max + 1.3)]))
+    ax.set_ylim(n_leaf - 0.4, -0.8)
+    ax.axis("off")
+    notes = []
+    irr_where = []
+    for _, _, n in items + nodes:
+        for f in n.get("irrelevant", []):
+            where = "; ".join(_olabel(forks, k, v) for k, v in n.get("path", {}).items()
+                              if k not in n.get("irrelevant", []))
+            irr_where.append((f, where))
+    for f, where in dict.fromkeys(irr_where):
+        txt = f"{_question(forks, f)} {T['irrelevant']}" + (f": {where}" if where else "")
+        notes.append(_rtl(txt))
+    if materiality is not None:
+        notes.append(_rtl(T["far"]))
+    if any(n["leaf"][3] and n["leaf"][3] != tree.get("base_unit") for _, _, n in items):
+        notes.append(_rtl("* " + T["not_compared"]) if rtl else "* " + T["not_compared"])
+    if notes:
+        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=7, color="#5f5e5a",
+                 ha="right" if rtl else "left", va="bottom")
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+    return path
+
+
+def _leaf_nodes(n):
+    if "leaf" in n:
+        return [n]
+    out = []
+    for k in n["children"].values():
+        out += _leaf_nodes(k)
+    return out
+
+
+def _first_path(n):
+    return n.get("path", {})
+
+
+
+def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_dir: str, title: str,
+                  materiality: float | None = None, lang: str = "en", scale: float = 1.0, unit: str = "",
+                  not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int = 0,
+                  resample: Callable | None = None, seed: int = 0, progress: bool = False) -> dict:
+    """Write the full decision package to out_dir and return the file paths:
+    report.md (decision-first report), forest.png, tree.png and full_table.md (appendix)."""
+    import os
+    os.makedirs(out_dir, exist_ok=True)
+    kind = res.attrs.get("kind", "proportion")
+    paths = {k: os.path.join(out_dir, v) for k, v in
+             {"report": "report.md", "forest": "forest.png", "tree": "tree.png", "table": "full_table.md"}.items()}
+    tree = decision_tree(data, compute, forks, res, materiality, max_forks=tree_forks, kind=kind,
+                         bootstrap=bootstrap, resample=resample, seed=seed, progress=progress)
+    have_plots = True
+    try:
+        forest_plot(res, forks, paths["forest"], materiality, lang=lang, scale=scale, unit=unit)
+        tree_plot(tree, forks, paths["tree"], lang=lang, scale=scale, unit=unit, kind=kind, materiality=materiality)
+    except ImportError:
+        have_plots = False
+        paths.pop("forest"), paths.pop("tree")
+    md = decision_report(res, forks, title, materiality, lang=lang, scale=scale, unit=unit,
+                         not_checkable=not_checkable, tree=tree, plot_path="forest.png" if have_plots else None)
+    if have_plots:
+        md = md.replace(f"## {_TXT[lang]['tree']}\n", f"## {_TXT[lang]['tree']}\n\n![](tree.png)\n", 1)
+    with open(paths["report"], "w", encoding="utf-8") as fh:
+        fh.write(md + "\n")
+    with open(paths["table"], "w", encoding="utf-8") as fh:
+        fh.write(to_markdown(res, forks, title, scale=scale, unit=unit or None, materiality=materiality) + "\n")
+    return paths

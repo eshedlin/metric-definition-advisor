@@ -40,27 +40,58 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "scripts"))
-from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, report_bundle, run_forks, to_markdown  # noqa: E402
+
+YN_EN, YN_HE = {True: "yes", False: "no"}, {True: "כן", False: "לא"}
+EX_EN, EX_HE = {True: "exclude", False: "keep"}, {True: "להחריג", False: "להשאיר"}
 
 FORKS = {
-    "boundary": {"options": ["le", "lt"], "description": "Window boundary: <= N days vs < N days"},
+    "boundary": {"options": ["le", "lt"], "description": "Window boundary: <= N days vs < N days",
+                 "question": {"en": "Does day N count?", "he": "היום האחרון של החלון נספר?"},
+                 "labels": {"en": {"le": "yes, up to N days", "lt": "no, fewer than N days"},
+                            "he": {"le": "כן, עד N ימים", "lt": "לא, פחות מ־N ימים"}}},
     "chain_transfers": {"options": [True, False],
-                        "description": "Merge transfers into one episode vs treat each stay separately"},
+                        "description": "Merge transfers into one episode vs treat each stay separately",
+                        "question": {"en": "Is a transfer part of the same episode?", "he": "העברה היא חלק מאותו אשפוז?"},
+                        "labels": {"en": {True: "yes, merged", False: "no, counted as a readmission"},
+                                   "he": {True: "כן, מאוחדת", False: "לא, נספרת כחזרה"}}},
     "exclude_inhosp_death": {"options": [True, False],
-                             "description": "Exclude index episodes ending in death vs keep them"},
+                             "description": "Exclude index episodes ending in death vs keep them",
+                             "question": {"en": "In-hospital deaths in the denominator?", "he": "נפטרים באשפוז במכנה?"},
+                             "labels": {"en": {True: "excluded", False: "kept"}, "he": {True: "מוחרגים", False: "נשארים"}}},
     "exclude_ama": {"options": [False, True],
-                    "description": "Keep vs exclude discharges against medical advice"},
+                    "description": "Keep vs exclude discharges against medical advice",
+                    "question": {"en": "Discharges against medical advice?", "he": "עזיבה על אחריות המטופל?"},
+                    "labels": {"en": EX_EN, "he": EX_HE}},
     "post_discharge_death": {"options": ["keep", "exclude"],
-                             "description": "Deaths within the window without readmission: keep as 'no' vs exclude"},
+                             "description": "Deaths within the window without readmission: keep as 'no' vs exclude",
+                             "question": {"en": "Patients who die after discharge without returning?",
+                                          "he": "מי שנפטר אחרי השחרור בלי לחזור?"},
+                             "labels": {"en": {"keep": "kept as not readmitted", "exclude": "excluded"},
+                                        "he": {"keep": "נשאר כלא חזר", "exclude": "מוחרג"}}},
     "censor_end": {"options": [True, False],
-                   "description": "Exclude index episodes without full follow-up vs keep them"},
-    "readmit_type": {"options": ["all", "unplanned"], "description": "Count all readmissions vs unplanned only"},
+                   "description": "Exclude index episodes without full follow-up vs keep them",
+                   "question": {"en": "Discharges near the end of the data?", "he": "שחרורים קרוב לסוף הנתונים?"},
+                   "labels": {"en": {True: "excluded, follow-up incomplete", False: "kept"},
+                              "he": {True: "מוחרגים, אין מעקב מלא", False: "נשארים"}}},
+    "readmit_type": {"options": ["all", "unplanned"], "description": "Count all readmissions vs unplanned only",
+                     "question": {"en": "Which readmissions count?", "he": "אילו חזרות נספרות?"},
+                     "labels": {"en": {"all": "all", "unplanned": "unplanned only"},
+                                "he": {"all": "כולן", "unplanned": "רק לא מתוכננות"}}},
     "readmit_can_be_index": {"options": [True, False],
-                             "description": "A readmission can also be a new index vs cannot"},
+                             "description": "A readmission can also be a new index vs cannot",
+                             "question": {"en": "Can a readmission start a new window?", "he": "אשפוז חוזר יכול לפתוח חלון חדש?"},
+                             "labels": {"en": YN_EN, "he": YN_HE}},
     "anchor": {"options": ["discharge", "admission"],
-               "description": "Window starts at index discharge vs index admission"},
+               "description": "Window starts at index discharge vs index admission",
+               "question": {"en": "When does the window start?", "he": "מתי מתחיל החלון?"},
+               "labels": {"en": {"discharge": "at discharge", "admission": "at admission"},
+                          "he": {"discharge": "בשחרור", "admission": "בקבלה"}}},
     "unit": {"options": ["admission", "patient"],
-             "description": "Per index admission vs per patient (any readmission in the period)"},
+             "description": "Per index admission vs per patient (any readmission in the period)",
+             "question": {"en": "What is counted?", "he": "מה סופרים?"},
+             "labels": {"en": {"admission": "admissions", "patient": "patients readmitted at least once"},
+                        "he": {"admission": "אשפוזים", "patient": "מטופלים שחזרו לפחות פעם אחת"}}},
 }
 
 EXCL = ["is_readmission", "inhosp_death", "ama", "censored", "post_discharge_death"]
@@ -253,6 +284,11 @@ def compute(df, cfg, window, data_end, gap_days, has_status):
     return out
 
 
+def _question_text(fork, lang):
+    q = fork.get("question", {})
+    return q.get(lang, q.get("en")) if isinstance(q, dict) else str(q)
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("input")
@@ -278,6 +314,8 @@ def parse_args(argv=None):
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--materiality", type=float, help="Change (in percentage points) that matters")
     p.add_argument("--out", help="Prefix for output files (.csv and .md)")
+    p.add_argument("--report", help="Folder for the decision report, forest plot and decision tree")
+    p.add_argument("--lang", default="en", choices=["en", "he"], help="Language of the decision report")
     return p.parse_args(argv)
 
 
@@ -347,6 +385,12 @@ def main(argv=None):
     md = (to_markdown(res, forks, f"{args.window}-day readmission: definition sensitivity", materiality=mat)
           + "\n\n" + rank_markdown(res) + "\n\n" + "\n".join(lines))
     print(md)
+    if args.report:
+        title = {"en": f"{args.window}-day readmission", "he": f"אשפוז חוזר תוך {args.window} יום"}[args.lang]
+        nc = [_question_text(FORKS[k], args.lang) + f" ({v})" for k, v in unavailable.items()]
+        print(report_bundle(df, c, forks, res, args.report, title, materiality=mat, lang=args.lang,
+                            not_checkable=nc or None, bootstrap=args.bootstrap,
+                            resample=cluster_resampler("pid"), seed=args.seed))
     if args.out:
         res.to_csv(args.out + ".csv", index=False)
         with open(args.out + ".md", "w", encoding="utf-8") as f:

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import NotEvaluable, cluster_resampler, report_bundle, rank_markdown, run_forks, to_markdown  # noqa: E402
 
 Y0, Y1 = pd.Timestamp("2024-01-01"), pd.Timestamp("2025-01-01")
 DX_END = pd.Timestamp("2026-12-31")  # diagnosis records end; leaves full confirmation windows for 2024 cases
@@ -60,14 +60,24 @@ def synthetic(n=30000, seed=11):
 
 FORKS = {
     "washout_years": {"options": [2, 0, 1, 5],
+                      "question": {"en": "How many years without a diagnosis make a case new?", "he": "כמה שנים בלי אבחנה נדרשות כדי שמקרה ייחשב חדש?"},
+                      "labels": {"en": {2: "2 years", 0: "none", 1: "1 year", 5: "5 years"}, "he": {2: "שנתיים", 0: "בלי", 1: "שנה", 5: "5 שנים"}},
                       "description": "Years without a diagnosis required before a 2024 diagnosis counts as new"},
     "short_lookback": {"options": ["exclude", "include"],
+                      "question": {"en": "People enrolled for less than the washout?", "he": "מי שמבוטח פחות זמן מתקופת הניקוי?"},
+                      "labels": {"en": {"exclude": "exclude", "include": "include, as if no history"}, "he": {"exclude": "להחריג", "include": "לכלול, כאילו אין היסטוריה"}},
                        "description": "People enrolled for less than the washout: exclude vs treat as having no history"},
     "prevalent_in_den": {"options": ["exclude", "keep"],
+                      "question": {"en": "Existing cases in the person-time at risk?", "he": "חולים קיימים בזמן החשיפה?"},
+                      "labels": {"en": {"exclude": "remove", "keep": "keep"}, "he": {"exclude": "להוציא", "keep": "להשאיר"}},
                          "description": "Prevalent cases (diagnosed in washout): removed from person-time vs kept"},
     "case_def": {"options": ["1dx", "2dx", "2dx_730"],
+                      "question": {"en": "What counts as a case?", "he": "מה נחשב מקרה?"},
+                      "labels": {"en": {"1dx": "one diagnosis", "2dx": "confirmed within 1 year", "2dx_730": "confirmed within 2 years"}, "he": {"1dx": "אבחנה אחת", "2dx": "אבחנה שאושרה תוך שנה", "2dx_730": "אבחנה שאושרה תוך שנתיים"}},
                  "description": "Case = one diagnosis vs confirmed by a second diagnosis within 365 / 730 days"},
     "denominator": {"options": ["person_time", "midyear_pop"],
+                      "question": {"en": "Which denominator?", "he": "איזה מכנה?"},
+                      "labels": {"en": {"person_time": "person-years", "midyear_pop": "mid-year population"}, "he": {"person_time": "שנות אדם", "midyear_pop": "אוכלוסייה באמצע השנה"}},
                     "description": "Person-years at risk vs population covered on 1 July x 1 year "
                                    "(approximation; numerator still includes cases among people not covered on 1 July)"},
 }
@@ -125,6 +135,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--bootstrap", type=int, default=0, help="cluster bootstrap resamples (by person)")
+    ap.add_argument("--report", help="write the decision report, forest plot and decision tree to this folder")
+    ap.add_argument("--lang", default="en", choices=["en", "he"])
     a = ap.parse_args()
     data = synthetic()
     res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate",
@@ -134,6 +146,11 @@ def main():
     md += "\n\n" + rank_markdown(res, scale=1000, unit="per 1,000 PY")
     md += "\n\nTrue simulated onset rate: 6.0 per 1,000 PY (plus 4.0 per 1,000 PY one-off rule-out codes)."
     print(md)
+    if a.report:
+        title = {"en": "Incidence 2024 per 1,000 person-years", "he": "היארעות 2024 לאלף שנות אדם"}[a.lang]
+        unit = {"en": "per 1,000 PY", "he": "לאלף שנות אדם"}[a.lang]
+        print(report_bundle(data, compute, FORKS, res, a.report, title, materiality=0.5 / 1000, lang=a.lang,
+                            scale=1000, unit=unit, bootstrap=a.bootstrap, resample=cluster_resampler("pid")))
     if a.out:
         open(a.out + ".md", "w").write(md + "\n")
         res.to_csv(a.out + ".csv", index=False)

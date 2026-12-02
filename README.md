@@ -1,28 +1,34 @@
 # metric-definition-advisor
 
-A Claude skill that helps choose **how to define and calculate a metric or variable** in research and analytics, and shows **how much each definitional decision moves the result**.
+**A Claude skill for deciding how to define a metric.** Give it a metric (30-day readmission, incidence, churn, adherence...) and, ideally, your data. It finds every definitional decision hidden in the metric, measures how much each one moves the number, and tells you which decisions actually matter, which you can settle by convention, and what your data cannot check.
 
-Most wrong numbers are not coding bugs. They are decisions nobody made on purpose: which rows enter the denominator, when the clock starts, how long the window is, what happens to people who die, leave, or have not been followed long enough. This skill makes every such decision explicit, quantifies it, and justifies a recommendation logically, mathematically and from the literature.
-
-Works for any field: epidemiology and health services (incidence, prevalence, mortality, length of stay, adherence, readmission, screening coverage, survival), business (churn, retention, conversion, ARPU, waiting times), education and survey research.
-
-Example (synthetic churn data, change vs a 9.2% baseline, paired 95% cluster-bootstrap CI with B = 100, materiality 1 pp):
-
-| Definitional choice | Change | Class |
-|---|---|---|
-| Inactivity threshold 30 instead of 60 days | +10.4 pp (+9.0 to +11.7) | material |
-| Quick returners not counted as churn | −3.4 pp (−4.0 to −2.9) | material |
-| Churn assigned to month of last activity | −0.2 pp (−1.3 to +1.0) | indeterminate |
-| New customers in the denominator | −0.7 pp (−0.8 to −0.6) | negligible |
+Most wrong numbers are not coding bugs. They are decisions nobody made on purpose: who is in the denominator, when the clock starts, what happens to people who die or leave, whether a transfer is a readmission.
 
 ## What you get
 
-1. **Estimand first**: one sentence stating what the number is supposed to mean and what decision it feeds.
-2. **Fork table**: every definitional decision, its options, whether it acts on the numerator or denominator, expected direction, and the reasoning behind the chosen option.
-3. **Quantified impact**:
-   - *Data mode*: each fork run on your data, with estimate, CI, change in numerator, denominator, absolute and relative change, and forks ranked by impact.
-   - *Planning mode* (no data yet): expected direction plus the formula that sets the magnitude, and code ready to run when data arrive.
-4. **Forks that change the conclusion**, **limits of inference**, a **methods reporting paragraph**, and **APA references**.
+**1. The bottom line.** The number, how much it depends on the definition, and how many decisions really change it:
+
+> 30-day readmission: **19.2%** (95% CI 18.4% to 20.2%, synthetic data). Across the decisions that matter it ranges from **15.9% to 24.3%**. **4** decisions change the result; 5 do not.
+
+**2. Every decision, sorted by how much it matters.** Each alternative's change in the number with its 95% CI. The shaded band is the materiality threshold, the smallest change that would matter for your decision:
+
+![Forest plot of definitional decisions](docs/img/forest.png)
+
+- **Changes the result**: the CI lies entirely outside the band. Choose carefully; the report gives a recommendation and the reasoning for each.
+- **Does not change it**: the CI lies entirely inside the band. Settle by convention.
+- **Unresolved**: the CI crosses the band edge. The data cannot tell; the report says what would resolve it.
+
+**3. The decision tree.** How the important decisions combine, and which path leads to which number. The baseline path is highlighted. Decisions interact: here the lowest result (14.6%) comes from three choices that each look modest on their own.
+
+![Decision tree](docs/img/tree.png)
+
+**4. What cannot be checked.** Decisions your data do not allow testing (no dates, precomputed flags, no linkage), so the reader knows what the number may hide.
+
+**5. The recommended definition**, precise enough to implement, a methods paragraph, and an appendix with every number, CI, the bootstrap details and references.
+
+Reports are written in the user's language (English and Hebrew built in), with every decision phrased as a plain-language question.
+
+Works for any field: epidemiology and health services (incidence, prevalence, mortality, length of stay, adherence, persistence, readmission, screening, test positivity, survival), business (churn, retention, conversion, engagement, ARPU), education and survey research. Without data, it works in planning mode: expected directions, the formulas that set the size, and code ready for when the data arrive.
 
 ## Structure
 
@@ -31,8 +37,8 @@ SKILL.md                         workflow the model follows
 references/framework.md          11 fork dimensions, cross-cutting issues, the mathematics of forks
 references/domains/catalog.md    key forks by metric family (health, business, education/social)
 references/sensitivity-pattern.md how to quantify forks on real data
-references/output-template.md    report structure
-scripts/fork_engine.py           generic sensitivity engine (numpy + pandas)
+references/output-template.md    decision report structure
+scripts/fork_engine.py           engine: sensitivity, bootstrap, decision report, forest plot, decision tree
 tests/                           pytest suite, incl. hand-computed known answers
 examples/incidence/              washout, lookback, case confirmation
 examples/churn/                  inactivity threshold, "active" definition, returners
@@ -59,36 +65,37 @@ Then ask, for example: *"I have a dispensing file. How should I define adherence
 
 ```python
 import sys; sys.path.insert(0, "path/to/metric-definition-advisor/scripts")
-from fork_engine import run_forks, to_markdown, rank_markdown, row_resampler
+from fork_engine import run_forks, report_bundle, cluster_resampler
 
 FORKS = {
-    "threshold_days": {"options": [60, 30, 90], "description": "Days without activity that define churn"},
-    "include_new":    {"options": [False, True], "description": "New customers in the denominator"},
+    "threshold_days": {"options": [60, 30, 90],
+                       "question": "After how many days without activity is a customer churned?",
+                       "labels": {60: "60 days", 30: "30 days", 90: "90 days"}},
+    "include_new":    {"options": [False, True],
+                       "question": "Do customers who joined this month count?",
+                       "labels": {False: "no", True: "yes"}},
 }
 
 def compute(data, cfg):
     ...  # your metric under one definition
     return {"numerator": k, "denominator": n}
 
-res = run_forks(data, compute, FORKS, kind="proportion", bootstrap=500, resample=row_resampler(), seed=1)
-print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))   # classes: material / negligible / indeterminate
-print(rank_markdown(res))
-```
-
-Clustered data (several events per person): add a paired cluster bootstrap.
-```python
-from fork_engine import cluster_resampler
-res = run_forks(data, compute, FORKS, bootstrap=500, resample=cluster_resampler("patient_id"), seed=1)
+rs = cluster_resampler("customer_id")      # or row_resampler() when rows are independent
+res = run_forks(data, compute, FORKS, bootstrap=1000, resample=rs, seed=1)
+report_bundle(data, compute, FORKS, res, "out/", "Monthly churn", materiality=0.01,
+              lang="en", bootstrap=1000, resample=rs, seed=1)
+# out/report.md  out/forest.png  out/tree.png  out/full_table.md
 ```
 
 Run the examples and tests:
 ```bash
 pip install -r requirements-dev.txt
 pytest -q
-python examples/incidence/run_example.py --bootstrap 200        # ~1-2 min
-python examples/churn/run_example.py --bootstrap 200            # ~8 min
+python examples/incidence/run_example.py --bootstrap 200 --report out_incidence       # a few minutes
+python examples/churn/run_example.py --bootstrap 100 --report out_churn --lang he     # ~15 min
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
-python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status --planned-col planned --death-col death_date --bootstrap 200 --materiality 1   # a few minutes
+python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status \
+    --planned-col planned --death-col death_date --bootstrap 100 --materiality 1 --report out_readm   # ~8 min
 ```
 
 ## Principles

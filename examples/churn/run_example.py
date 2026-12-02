@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, report_bundle, run_forks, to_markdown  # noqa: E402
 
 M0, M1 = pd.Timestamp("2024-10-01"), pd.Timestamp("2024-11-01")
 DATA_END = pd.Timestamp("2025-03-31")
@@ -43,12 +43,24 @@ HORIZON = 90  # days after the churn date within which a return reclassifies chu
 
 FORKS = {
     "threshold_days": {"options": [60, 30, 90],
+                       "question": {"en": "After how many days without activity is a customer churned?",
+                                    "he": "אחרי כמה ימים בלי פעילות לקוח נחשב נוטש?"},
+                       "labels": {"en": {60: "60 days", 30: "30 days", 90: "90 days"},
+                                  "he": {60: "60 יום", 30: "30 יום", 90: "90 יום"}},
                        "description": "A customer has churned after this many days without activity"},
     "churn_date": {"options": ["inactivity_reached", "last_activity"],
+                   "question": {"en": "Which month does a churn belong to?", "he": "לאיזה חודש שייכת הנטישה?"},
+                   "labels": {"en": {"inactivity_reached": "when the threshold is reached", "last_activity": "month of last activity"},
+                              "he": {"inactivity_reached": "כשמגיעים לסף", "last_activity": "חודש הפעילות האחרונה"}},
                    "description": "Month of churn = month the threshold is reached vs month of last activity"},
     "include_new": {"options": [False, True],
+                    "question": {"en": "Do customers who joined this month count?", "he": "לקוחות שהצטרפו החודש נספרים?"},
+                    "labels": {"en": {False: "no", True: "yes"}, "he": {False: "לא", True: "כן"}},
                     "description": "Customers whose first activity is during the month enter the denominator"},
     "returners": {"options": ["count", "not_churn"],
+                  "question": {"en": f"Is a churner who returns within {HORIZON} days still a churner?",
+                               "he": f"נוטש שחזר תוך {HORIZON} יום עדיין נוטש?"},
+                  "labels": {"en": {"count": "yes", "not_churn": "no"}, "he": {"count": "כן", "not_churn": "לא"}},
                   "description": f"Churners who return within {HORIZON} days of the churn date: still churn vs not churn"},
 }
 
@@ -113,6 +125,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
     ap.add_argument("--bootstrap", type=int, default=0, help="cluster bootstrap resamples (by customer)")
+    ap.add_argument("--report", help="write the decision report, forest plot and decision tree to this folder")
+    ap.add_argument("--lang", default="en", choices=["en", "he"])
     a = ap.parse_args()
     ev = synthetic()
     res = run_forks(ev, compute, FORKS, grid=["threshold_days", "churn_date"], kind="proportion",
@@ -120,6 +134,10 @@ def main():
     md = to_markdown(res, FORKS, "Monthly churn, October 2024: definition sensitivity", materiality=0.01)
     md += "\n\n" + rank_markdown(res)
     print(md)
+    if a.report:
+        title = {"en": "Monthly churn, October 2024", "he": "נטישה חודשית, אוקטובר 2024"}[a.lang]
+        print(report_bundle(ev, compute, FORKS, res, a.report, title, materiality=0.01, lang=a.lang,
+                            bootstrap=a.bootstrap, resample=cluster_resampler("cid"), seed=0))
     if a.out:
         open(a.out + ".md", "w").write(md + "\n")
         res.to_csv(a.out + ".csv", index=False)

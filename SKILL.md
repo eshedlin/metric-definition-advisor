@@ -8,6 +8,8 @@ description: Use when choosing, comparing or auditing how a research or analytic
 Most wrong metrics are not coding bugs. They are definitional decisions nobody made on purpose.
 This skill turns a metric into explicit **decision forks**, shows **how much each fork moves the number**, and recommends a definition **justified by the purpose of the metric**, not by habit.
 
+**What you deliver**: a decision report that opens with the bottom line (the number, its range across reasonable definitions, how many decisions really change it), then the decisions that change the result with a recommendation for each, a decision tree showing how they combine, what can be settled by convention, and what the data cannot check. Methods and tables go to an appendix.
+
 There is no universally "correct" definition. The right one depends on the **estimand**: what the number is supposed to mean and what decision it will feed. Every recommendation must be traced back to that.
 
 ## When to use
@@ -71,15 +73,18 @@ Write one sentence: *"The metric is meant to estimate ___ among ___ during ___, 
 ### Step 3. Enumerate the forks
 For each fork: options, **mechanism** (numerator, denominator, or both, and for whom), **expected direction**, what determines **magnitude**, and which **purpose** each option serves. Drop forks irrelevant to this data, but say why.
 
+Write each fork as a **plain-language question** with plain-language options, in the user's language (e.g. "Count every admission, or only each patient's first?"), and store them on the fork as `question` and `labels`. The reader sees these, never the code identifiers.
+
 ### Step 4. Quantify
 **Data mode**
 - First profile the fields each fork depends on (missingness, invalid or reversed dates, duplicate keys, overlapping records, data start/end, coverage). A fork whose driver field is largely missing is reported as not evaluable, not silently dropped.
 - Use the engine as described in `references/sensitivity-pattern.md` (API, kinds, `NotEvaluable`, `unit`, resamplers, cost). Import it with this skill's absolute path:
   ```python
   import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
-  from fork_engine import (run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler,
+  from fork_engine import (run_forks, report_bundle, cluster_resampler, row_resampler,
                            NotEvaluable, km_at, aj_cif_at)
   ```
+- `run_forks(...)` computes every alternative; `report_bundle(...)` then writes the decision report (`report.md`), the forest plot (`forest.png`), the decision tree (`tree.png`) and the full table (`full_table.md`) in the user's language (`lang="en"` or `"he"`).
 - Write one `compute(data, cfg)` and a `FORKS` dict; map the user's column names inside `compute` and never modify their file. Pre-specify the baseline (the definition you would recommend before seeing results).
 - Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B and the number of clusters. With fewer than 50 clusters (e.g. sites) classes are anti-conservative; treat them cautiously.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
@@ -106,7 +111,16 @@ Then state the **limits of inference** and, where a paired CI exists, classify e
 
 ## Output format
 
-Full analysis: follow `references/output-template.md`. Write in the user's language; keep code, column names and formulas in English.
+Full analysis: follow `references/output-template.md`, in this order:
+1. **Bottom line** (3 lines): the number with its CI, its range across the decisions that matter, how many decisions change it. Then the forest plot.
+2. **Decisions that change the result**, largest first, each with a recommendation and why; then unresolved ones and what would resolve them.
+3. **Decision paths**: the tree of the important decisions, baseline path marked, with a sentence on where decisions interact.
+4. **Decisions that do not change the result**: one line each, settle by convention.
+5. **What cannot be checked** in these data.
+6. **Recommended definition** and a methods paragraph.
+7. **Appendix**: full table, CI method, B, clusters, profile, references.
+
+Sort decisions everywhere by group (changes the result, unresolved, does not change it) and within a group by the size of the change regardless of sign. Write in the user's language; keep code, column names and formulas in English.
 
 ## Principles
 

@@ -1,3 +1,4 @@
 numpy>=1.24
 pandas>=2.2
-# optional: pyarrow (only for Parquet input to the readmission example)
+matplotlib>=3.7   # forest plot and decision tree images
+# optional: python-bidi (better right-to-left text in images), pyarrow (Parquet input)

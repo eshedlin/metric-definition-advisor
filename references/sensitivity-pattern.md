@@ -16,6 +16,15 @@ FORKS = {
 ```
 The baseline is the definition you would recommend before seeing results (pre-specify it). Never pick the baseline after looking at which option gives the preferred number.
 
+Give every fork a plain-language question and option labels; the decision report, the forest plot and the tree show these instead of the identifiers. Either a string or one text per language:
+```python
+"washout_years": {"options": [2, 0, 1, 5],
+                  "question": {"en": "How many years without a diagnosis make a case new?",
+                               "he": "כמה שנים בלי אבחנה נדרשות כדי שמקרה ייחשב חדש?"},
+                  "labels": {"en": {2: "2 years", 0: "none", 1: "1 year", 5: "5 years"},
+                             "he": {2: "שנתיים", 0: "בלי", 1: "שנה", 5: "5 שנים"}}},
+```
+
 ## 3. Write `compute(data, cfg)`
 Return the metric under one definition:
 ```python
@@ -51,6 +60,20 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
 - `materiality` (m): the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). With a bootstrap, each scenario is classified by its paired CI: `[material]` (CI entirely beyond ±m), `[negligible]` (CI entirely within ±m), `[indeterminate]` (CI overlaps ±m). Without a bootstrap only point changes ≥ m are marked, as uncertain.
 - Always bootstrap: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Without it, deltas have no CI and no scenario can be classified. Cost is B × scenarios × one `compute` run: B = 200 to explore, B ≥ 1000 for reported figures and classes (classes near a boundary flip with bootstrap noise); explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and state the B used.
+
+## 4b. Produce the decision outputs
+```python
+from fork_engine import report_bundle
+paths = report_bundle(data, compute, FORKS, res, "out/", "Incidence 2024", materiality=0.5/1000,
+                      lang="he", scale=1000, unit="לאלף שנות אדם",
+                      not_checkable=["Date of diagnosis vs date of recording"],
+                      bootstrap=1000, resample=cluster_resampler("pid"), seed=1)
+```
+Writes `report.md` (bottom line, decisions grouped and sorted, what cannot be checked, tree), `forest.png`, `tree.png` and `full_table.md` (appendix). The pieces are also available separately: `ranked_decisions`, `decision_report`, `forest_plot`, `decision_tree`, `tree_markdown`, `tree_plot`.
+
+- **Sorting**: by group (changes the result > unresolved > not assessed > does not change it > different quantity > not computable), then by the size of the change regardless of sign.
+- **Decision tree**: all combinations of the decisions that change the result or are unresolved (up to `tree_forks`, default 3), computed jointly so interactions show. If fewer decisions matter, the largest remaining ones are added and labelled, so dependencies can still be seen. The order of the decisions is chosen to give the most compact tree; a decision that makes no difference given the earlier ones on a path is shown as "not relevant on this path". Decisions not in the tree stay at baseline. Cost: one `compute` per combination per bootstrap replicate.
+- Hebrew text in the images is shaped for right-to-left reading; install `python-bidi` for full bidirectional support.
 
 ## 5. Interpret
 - Report numerator and denominator changes, not only the rate.
