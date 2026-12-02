@@ -37,7 +37,7 @@ FORKS = {
  "window": {"options": [90, 30, 180], "dimension": "window",
             "question": "Within how many days must the second purchase happen?",
             "labels": {90: "90 days", 30: "30 days", 180: "180 days"},
-            "rationale": {90: {"measures": "early repeat buying (descriptive check: among customers who returned by June 1998, the median time to the second paid purchase was 57 days and 60% returned within 90 days)",
+            "rationale": {90: {"measures": "early repeat buying (descriptive check: among customers who returned by June 1998, i.e. within 15 to 18 months of their first purchase, the median time to the second paid purchase was 57 days and 60% returned within 90 days; customers who never returned are not in these figures)",
                                "use_when": "judging onboarding and the first re-engagement campaign",
                                "cost": "misses slower buyers who return later"},
                           30: {"measures": "very fast repeat buying", "use_when": "products bought weekly",
@@ -112,7 +112,7 @@ FORKS = {
                                          "use_when": "revenue planning",
                                          "cost": "a different quantity (dollars, not a share); driven by a few heavy buyers; a model such as Pareto/NBD is better for longer horizons (Fader & Hardie, 2001)"}},
           "recommend": {"marketing": {"option": "customer", "why": "The campaign targets people."},
-                        "finance": {"option": "repeat_spend", "why": "Planning needs dollars, not a share of customers."}}},
+                        "finance": {"option": "repeat_spend", "why": "Planning needs dollars, not a share of customers. How much the dollar figure depends on the other decisions was not examined in this report: that needs a run with repeat spend as the metric and a dollar materiality."}}},
 }
 
 PURPOSES = {"marketing": "measuring re-engagement of new customers", "finance": "revenue planning"}
@@ -182,7 +182,7 @@ if __name__ == "__main__":
     rs = cluster_resampler("cid")
     kind = "proportion"
     res = run_forks(raw, compute, FORKS, kind=kind, bootstrap=B, resample=rs, seed=1)
-    print(report_bundle(raw, compute, FORKS, res, out, "90-day repeat purchase rate of new customers, CDNOW (1997-1998)",
+    print(report_bundle(raw, compute, FORKS, res, out, "Repeat buying of new customers, CDNOW (1997-1998)",
                         materiality=0.01, lang="en", bootstrap=B, resample=rs, seed=1,
                         purposes=PURPOSES, references=REFERENCES or None, inventory=INVENTORY,
                         materiality_note=MATERIALITY_NOTE))

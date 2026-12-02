@@ -55,7 +55,7 @@ def test_tree_leaf_marks_path_only_when_recommendation_changes_off_tree_decision
     assert t["forks"] == ["a"]
     rec = {"p": estimate_config(DF, comp, {"a": 1, "b": 0, "c": 0, "d": 1})}
     tm = tree_markdown(t, forks, purposes={"p": "P"}, recommended=rec)
-    assert "path recommended for P (plus recommended changes outside the tree: Use D? yes; recommended value: 24.2%)" in tm
+    assert "Path recommended for P (plus recommended changes outside the tree: Use D? yes; recommended value: 24.2%)" in tm
     assert "Decisions not shown in the tree are at the reference" in tm
 
 

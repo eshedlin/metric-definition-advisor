@@ -652,7 +652,7 @@ def rank_markdown(res: pd.DataFrame, scale: float | None = None, unit: str = "")
 _TXT = {
     "en": {
         "bottom": "Bottom line", "baseline": "Baseline definition",
-        "range": "Range across the recommended definitions",
+        "range": "Spread across the recommended definitions (different purposes, not uncertainty about one number)",
         "range_all": "Range across single alternatives (one decision changed at a time) that change the result or are unresolved, including options the rationale rules out",
         "n_matter": "Decisions that change the result", "n_unres": "Unresolved (CI of the change crosses ±materiality)",
         "n_point": "Possibly important, uncertainty not assessed", "to": "to",
@@ -662,7 +662,8 @@ _TXT = {
         "no_m": "No materiality threshold set: decisions are listed by size but not classified",
         "m_basis": "basis", "m_nobasis": "basis not stated",
         "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
-        "decided": "decided", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
+        "decided": "decided", "near_m": "near the threshold", "approx": "approximated", "rec_in_card": "each has a recommendation in its card",
+        "rec_arrow": "recommended", "zoom": "zoomed to ±3 × materiality", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
         "alt_diff": "Alternatives that measure a different quantity, not compared", "others_ref": "other decisions at the reference",
         "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
         "boot": "percentile bootstrap, {b} resamples, paired across scenarios", "clusters": "{k} clusters",
@@ -673,7 +674,7 @@ _TXT = {
         "defaulted": "no recommendation recorded, reference used for",
         "not_computable": "could not be computed",
         "boot_failed": "bootstrap replicates failed",
-        "path_rec": "path recommended for", "off_tree": "plus recommended changes outside the tree",
+        "path_rec": "Path recommended for", "off_tree": "plus recommended changes outside the tree",
         "rec_value": "recommended value",
         "or": "or", "leaf": "", "pp": "pp", "why": "Why",
         "uncert": "Uncertainty", "per_dec": "classes are made one decision at a time and are not adjusted for the number of decisions compared",
@@ -702,7 +703,7 @@ _TXT = {
     },
     "he": {
         "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס",
-        "range": "טווח בין ההגדרות המומלצות",
+        "range": "פער בין ההגדרות המומלצות (מטרות שונות, לא אי ודאות לגבי מספר אחד)",
         "range_all": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם) שמשנות או לא מוכרעות, כולל אפשרויות שהנימוק פוסל",
         "n_matter": "החלטות שמשנות את התוצאה", "n_unres": "לא מוכרעות: רווח הסמך של השינוי חוצה את סף המהותיות",
         "n_point": "אולי חשובות, אי הוודאות לא הוערכה", "to": "עד",
@@ -712,7 +713,8 @@ _TXT = {
         "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
         "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
-        "decided": "הוחלט", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
+        "decided": "הוחלט", "near_m": "קרוב לסף", "approx": "בקירוב", "rec_in_card": "לכל אחת יש המלצה בכרטיס שלה",
+        "rec_arrow": "מומלץ", "zoom": "מוגדל ל-±3 × סף המהותיות", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
         "alt_diff": "חלופות שמודדות מדד אחר, לא מושוות", "others_ref": "שאר ההחלטות לפי הייחוס",
         "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
         "boot": "bootstrap אחוזוני, {b} דגימות, מזווגות בין התרחישים", "clusters": "{k} אשכולות",
@@ -969,12 +971,12 @@ def _dnum(x, scale, pct, nd=None):
     return f"{x * scale:+.3g}"
 
 
-def _dci(d, lo, hi, scale, pct, T):
+def _dci(d, lo, hi, scale, pct, T, nd=None):
     """Change with its CI, all with the same number of decimals."""
-    if pct:
+    if nd is None and pct:
         vals = [abs(100 * v) for v in (d, lo, hi) if not _isnan(v)]
         nd = 2 if vals and min(vals) < 0.1 and max(vals) < 1 else 1
-    else:                              # three significant digits of the largest, same decimals for all
+    elif nd is None:                   # three significant digits of the largest, same decimals for all
         vals = [abs(v * scale) for v in (d, lo, hi) if not _isnan(v)]
         big = max(vals) if vals else 0
         nd = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
@@ -1080,7 +1082,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
             val = f"{T['not_computable']} ({_ne_reason(info.get('note', '')) or info.get('note', '')})"
         else:
             if not same_unit(u):
-                ci = "" if few or _isnan(lo) else f"; {ci_lab}: {_plain(lo, _pct_unit(u), e)} {T['to']} {_plain(hi, _pct_unit(u), e)}"
+                ci = "" if few or _isnan(lo) else (f"; {ci_lab}: {_plain(lo, _pct_unit(u), e)} {T['to']} "
+                                                   f"{_plain(hi, _pct_unit(u), e)}" + ("" if _pct_unit(u) else f" {u}"))
                 val = f"{_other_unit(e, u)}{ci} ({T['diff_q']})"
             else:
                 val = f"{_num(e, scale, pct)}{sfx}{ci_txt(lo, hi, e)}"
@@ -1136,6 +1139,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
     else:
         mn = _pick(materiality_note) if materiality_note else T["m_nobasis"]
         cnt = f"- **{T['n_matter']}**: {len(mat_f)}; **{T['n_unres']}**: {len(ind_f)}"
+        if ind_f and purposes and all(_recommend(forks, f, k)[0] is not None for f in ind_f for k in purposes):
+            cnt += f" ({T['rec_in_card']})"
         if pt_f:
             cnt += f"; **{T['n_point']}**: {len(pt_f)}"
         cnt += (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}{sfx} "
@@ -1212,11 +1217,12 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         return out
 
     def why_cell(f):
-        parts = []
-        for k in purposes:
-            o, why = _recommend(forks, f, k)
-            if why and why not in parts:
-                parts.append(why)
+        whys = {k: _recommend(forks, f, k)[1] for k in purposes}
+        uniq = {w for w in whys.values() if w}
+        if len(uniq) <= 1:
+            parts = list(uniq)
+        else:                          # different reasons: say which purpose each one is for
+            parts = [f"{purposes[k]}: {w}" + ("" if w.rstrip().endswith(".") else ".") for k, w in whys.items() if w]
         conv = _pick(forks.get(f, {}).get("convention", ""))
         if conv:
             parts.append(f"{T['convention']}: {conv}")
@@ -1252,9 +1258,14 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
             for _, r in sub.iterrows():
                 recs = "".join(f" {_olabel(forks, r.fork, _recommend(forks, r.fork, k)[0]) if _recommend(forks, r.fork, k)[0] is not None else ''} |"
                                for k in rec_cols)
-                d = _dci(r.delta_abs, np.nan if few else r.get("delta_ci_low"),
-                         np.nan if few else r.get("delta_ci_high"), scale, pct, T)
-                L.append(f"| {r.question} | {r.alternative} | {d} |{recs} {why_cell(r.fork)} |")
+                lo_, hi_ = (np.nan, np.nan) if few else (r.get("delta_ci_low"), r.get("delta_ci_high"))
+                near = (materiality is not None and not _isnan(lo_)
+                        and min(abs(abs(lo_) - materiality), abs(abs(hi_) - materiality)) < 0.1 * materiality)
+                d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=2 if near and pct else None)
+                if near:
+                    d += f"; {T['near_m']}"
+                alt = r.alternative + (f" ({T['approx']})" if forks.get(r.fork, {}).get("status") == "approximated" else "")
+                L.append(f"| {r.question} | {alt} | {d} |{recs} {why_cell(r.fork)} |")
         else:
             L += [f"| {T['question']} | {T['choice']} | {T['result']} |", "|---|---|---|"]
             for _, r in sub.iterrows():
@@ -1562,7 +1573,12 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     ax.set_xlabel(_rtl(xl))
     if zoom:
         az.set_xlim(-3 * m_s, 3 * m_s)
-        az.set_xlabel(_rtl(f"±3 × {T['m']}"))
+        az.set_xlabel(_rtl(xl + "; " + T["zoom"]))
+        for i, (_, r) in enumerate(rk.iterrows()):
+            v = r.delta_abs * s
+            if abs(v) > 3 * m_s:       # off-scale in the zoom: arrow at the edge
+                az.plot(2.85 * m_s * np.sign(v), i, ">" if v > 0 else "<", color=colors.get(r.group, "#888780"),
+                        ms=8, zorder=4, clip_on=False)
         az.tick_params(axis="y", left=False)
     ax.set_yticks(range(len(rk)))
     ax.set_yticklabels([_rtl(_qa(q, a)) for q, a in zip(rk.question, rk.alternative)], fontsize=8)
@@ -1642,11 +1658,11 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         else:
             ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color="#b4b2a9",
                     lw=1, zorder=1)
-        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=7,
+        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=9.5,
                 ha="right" if rtl else "left", va="bottom", color="#444441", zorder=4)
     for d, yy, n in nodes:
         lines = textwrap.wrap(_question(forks, n["fork"]), 24)
-        ax.text(sx * d, yy, "\n".join(_rtl(x) for x in lines), fontsize=7.5, ha="center", va="center",
+        ax.text(sx * d, yy, "\n".join(_rtl(x) for x in lines), fontsize=10, ha="center", va="center",
                 bbox=dict(boxstyle="round,pad=0.3", fc="#f1efe8", ec="#b4b2a9", lw=0.5), zorder=3)
     for d, yy, n in items:
         e, lo, hi, u = n["leaf"]
@@ -1656,24 +1672,34 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         is_ref = _matches(n, base)
         ec = cols[0] if cols else ("#5f5e5a" if is_ref else "#d3d1c7")
         if is_ref and cols:            # keep the reference visible under a highlight: dashed outer ring
-            ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=9, ha="center", va="center", color="none",
+            ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=12, ha="center", va="center", color="none",
                     bbox=dict(boxstyle="round,pad=0.55", fc="none", ec="#5f5e5a", lw=1.2, ls="--"), zorder=2)
-        ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=9, ha="center", va="center",
+        ax.text(sx * (depth_max + 0.9), yy, lbl, fontsize=12, ha="center", va="center",
                 fontweight="bold" if cols else "normal", color=cols[0] if cols else "#2c2c2a",
                 bbox=dict(boxstyle="round,pad=0.25", fc="white", ec=ec, lw=1.6 if (cols or is_ref) else 0.8,
                           ls="--" if (is_ref and not cols) else "-"))
+        side = []                      # text beside the leaf: reference, and the full recommended value
+        for lab_h, cfg_h, col_h, off_h in hl:
+            key_h = next((h[3] for h in tree.get("highlights", []) if h[0] == lab_h and len(h) > 3), None)
+            rv = (tree.get("recommended") or {}).get(key_h)
+            if off_h and _matches(n, cfg_h) and rv is not None and not _isnan(rv[0]):
+                ru = rv[3]
+                v = _other_unit(rv[0], ru) if ru and ru != tree.get("base_unit") else _num(rv[0], scale, pct)
+                side.append((f"→ {T['rec_arrow']}: {v}", col_h))
         if is_ref:
-            ax.text(sx * (depth_max + 0.9) + (-0.4 if rtl else 0.4), yy, _rtl(T["ref_mark"]), fontsize=6.5, color="#5f5e5a",
-                    ha="left" if not rtl else "right", va="center")
+            side.append((T["ref_mark"], "#5f5e5a"))
+        for k_s, (txt, col_s) in enumerate(side):
+            ax.text(sx * (depth_max + 0.9) + (-0.42 if rtl else 0.42), yy + (k_s - (len(side) - 1) / 2) * 0.32,
+                    _rtl(txt), fontsize=9.5, color=col_s, ha="left" if not rtl else "right", va="center")
         ax.plot([sx * d, sx * (depth_max + 0.6)], [yy, yy], color="#d3d1c7", lw=0.6, ls=":", zorder=0)
-    ax.set_xlim(sorted([sx * -0.6, sx * (depth_max + 1.25)]))
+    ax.set_xlim(sorted([sx * -0.6, sx * (depth_max + 2.1)]))
     ax.set_ylim(n_leaf - 0.4, -0.8)
     ax.axis("off")
     handles = [Line2D([], [], color=col, lw=2.2,
-                      label=_rtl(f"{T['path_rec']} {lab} ({T['off_tree']})" if off else f"{T['recommended']} {lab}"))
+                      label=_rtl(f"{T['path_rec']} {lab}" + (f" ({T['off_tree']})" if off else "")))
                for lab, _, col, off in hl]
     handles.append(Line2D([], [], color="#5f5e5a", lw=1.2, ls="--", label=_rtl(T["ref_mark"])))
-    fig.legend(handles=handles, fontsize=8, loc="upper center", ncol=min(len(handles), 3), frameon=False)
+    fig.legend(handles=handles, fontsize=11, loc="upper center", ncol=min(len(handles), 2), frameon=False)
     notes = []
     irr_where = []
     order_ = tree.get("forks", [])
@@ -1700,10 +1726,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         notes.append(T["tree_note"])
     if notes:
         notes = ["\n".join(_rtl(x) for x in textwrap.wrap(nt, 140)) for nt in notes]
-        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=8.5, color="#5f5e5a",
+        fig.text(0.99 if rtl else 0.01, 0.005, "\n".join(notes), fontsize=11, color="#5f5e5a",
                  ha="right" if rtl else "left", va="bottom")
     n_lines = sum(nt.count("\n") + 1 for nt in notes)
-    fig.tight_layout(rect=(0, min(0.45, 0.035 * n_lines), 1, 0.93))
+    fig.tight_layout(rect=(0, min(0.45, 0.045 * n_lines), 1, 0.9))
     fig.savefig(path)
     plt.close(fig)
     return path
@@ -1816,6 +1842,7 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
     recommended = {k: estimate_config(data, compute, recommended_config(forks, k, base), kind,
                                       bootstrap, resample, seed, level=level, info=rec_info[k])
                    for k in (purposes or {})}
+    tree["recommended"] = recommended
     have_plots = True
     try:
         forest_plot(res, forks, paths["forest"], materiality, lang=lang, scale=scale, unit=unit)
