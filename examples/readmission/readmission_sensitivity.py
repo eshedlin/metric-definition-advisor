@@ -82,7 +82,12 @@ def load(args):
         sys.exit(f"Missing columns: {missing}. Available: {list(df.columns)}")
     df = df[list(m)].rename(columns=m)
     for c in ["adm", "dis"] + (["dod"] if "dod" in df else []):
-        df[c] = pd.to_datetime(df[c], errors="coerce", dayfirst=args.dayfirst)
+        sample = df[c].dropna().astype(str)
+        iso = len(sample) > 0 and sample.str.match(r"^\d{4}-\d{2}-\d{2}").all()
+        if iso:   # ISO dates are unambiguous: never apply --dayfirst to them
+            df[c] = pd.to_datetime(df[c], errors="coerce", format="ISO8601")
+        else:
+            df[c] = pd.to_datetime(df[c], errors="coerce", dayfirst=args.dayfirst)
     if "status" in df:
         s = df["status"].astype(str).str.strip().str.lower()
         df["died"] = s.isin([v.lower() for v in args.died_values])
@@ -129,6 +134,8 @@ def build_episodes(df, chain, gap_days, has_status):
 
     The status of an episode (transfer, AMA) is taken from the stay that sets the
     episode's discharge date (the latest discharge), not from the last admission.
+    If two stays share the latest discharge date, the later-admitted one supplies it
+    (the same rule is used for chaining).
     """
     d = df.sort_values(["pid", "adm", "dis"], kind="stable").reset_index(drop=True)
     g = d.groupby("pid", sort=False)

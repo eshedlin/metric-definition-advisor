@@ -184,3 +184,10 @@ def test_cli_data_end_dayfirst_and_bad_value(tmp_path):
     assert r.returncode == 0 and "Data end used for censoring: 2024-12-31" in r.stdout
     bad = cli(str(f), "--data-end", "garbage")
     assert bad.returncode != 0 and "Cannot parse --data-end" in bad.stderr
+
+
+def test_dayfirst_flag_does_not_corrupt_iso_dates(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text("patient_id,admit_date,discharge_date\n1,2024-01-08,2024-01-09\n1,2024-01-20,2024-01-25\n")
+    r = cli(str(f), "--dayfirst", "--data-end", "2024-12-31")
+    assert r.returncode == 0 and "last_discharge: 2024-01-25" in r.stdout
