@@ -1573,7 +1573,7 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     ax.set_xlabel(_rtl(xl))
     if zoom:
         az.set_xlim(-3 * m_s, 3 * m_s)
-        az.set_xlabel(_rtl(xl + "; " + T["zoom"]))
+        az.set_xlabel(_rtl(xl) + "\n" + _rtl(T["zoom"]))
         for i, (_, r) in enumerate(rk.iterrows()):
             v = r.delta_abs * s
             if abs(v) > 3 * m_s:       # off-scale in the zoom: arrow at the edge
@@ -1621,7 +1621,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     hl = [(h[0], h[1], col, h[2] if len(h) > 2 else [])
           for h, col in zip(tree.get("highlights", []), ["#257de0", "#f47230", "#00b894", "#8e44ad"])]
     rtl = lang == "he"
-    sx = -1.7 if rtl else 1.7          # horizontal space per decision level (room for labels)
+    sx = -2.1 if rtl else 2.1          # horizontal space per decision level (room for labels)
     items, edges, nodes = [], [], []
     y = [0]
 
@@ -1643,7 +1643,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     lay(root, 0)
     n_leaf = max(1, y[0])
     depth_max = max(d for d, _, _ in items)
-    fig, ax = plt.subplots(figsize=(4.4 * (depth_max + 1) + 2.0, 0.6 * n_leaf + 2.4), dpi=150)
+    fig, ax = plt.subplots(figsize=(5.0 * (depth_max + 1) + 3.0, 0.62 * n_leaf + 2.6), dpi=150)
 
     def colours(n):
         return [col for _, cfg, col, _o in hl if any(_matches(lf, cfg) for lf in _leaf_nodes(n))]
@@ -1658,10 +1658,10 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
         else:
             ax.plot([sx * d0, sx * (d0 + 0.5), sx * (d0 + 0.5), sx * d1], [y0, y0, y1, y1], color="#b4b2a9",
                     lw=1, zorder=1)
-        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 18)), fontsize=9.5,
+        ax.text(sx * (d0 + 0.53), y1 - 0.12, "\n".join(_rtl(x) for x in textwrap.wrap(lab, 16)), fontsize=9.5,
                 ha="right" if rtl else "left", va="bottom", color="#444441", zorder=4)
     for d, yy, n in nodes:
-        lines = textwrap.wrap(_question(forks, n["fork"]), 24)
+        lines = textwrap.wrap(_question(forks, n["fork"]), 22)
         ax.text(sx * d, yy, "\n".join(_rtl(x) for x in lines), fontsize=10, ha="center", va="center",
                 bbox=dict(boxstyle="round,pad=0.3", fc="#f1efe8", ec="#b4b2a9", lw=0.5), zorder=3)
     for d, yy, n in items:
