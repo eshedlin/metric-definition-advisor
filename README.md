@@ -6,7 +6,7 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 Works for any field: epidemiology and health services (incidence, prevalence, mortality, length of stay, adherence, readmission, screening coverage, survival), business (churn, retention, conversion, ARPU, waiting times), education and survey research.
 
-Example (synthetic churn data, change vs a 9.2% baseline, paired 95% CI, materiality 1 pp):
+Example (synthetic churn data, change vs a 9.2% baseline, paired 95% cluster-bootstrap CI with B = 100, materiality 1 pp):
 
 | Definitional choice | Change | Class |
 |---|---|---|

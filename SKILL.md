@@ -56,7 +56,7 @@ Establish:
 
 **Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Then quantify the contrast itself, not only the overall estimate: have `compute` return the group difference, ratio, trend slope or a rank statistic as `value` (see `references/sensitivity-pattern.md` §7) and apply materiality to that.
 
-**Discrepancies** ("why do X and Y report different values?"): before enumerating forks, (1) put each source's *actual* definition side by side, fork by fork; (2) recompute both under one common definition and, where possible, under each other's definition; (3) report how much of the gap the definitions explain. The residual is not explained by definition (case-mix, coding intensity, real differences in care), and this skill cannot attribute it further.
+**Discrepancies** ("why do X and Y report different values?"): before enumerating forks, (1) put each source's *actual* definition side by side, fork by fork; (2) recompute both under one common definition and, where possible, under each other's definition; (3) report how much of the gap the definitions explain. The residual is not explained by definition (case-mix, real differences in care, and coding intensity when the common definition is code-based; a definition based on clinical criteria can test coding intensity), and this skill cannot attribute it further.
 
 **Per-period series** (monthly reports, trends): stress-test the quantity the report is used for, e.g. the latest period, the period-to-period change or the slope, returned as `value` (`references/sensitivity-pattern.md` §7).
 
