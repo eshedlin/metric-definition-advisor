@@ -1658,7 +1658,8 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
                 fontweight="bold" if r.group == "material" else "normal",
                 ha="left" if right else "right", va="center", zorder=4)
     pad = 0.22 * span                  # room for the value labels
-    ax.set_xlim(min(lo_all + [0]) - pad, max(hi_all + [0]) + pad)
+    band = [-1.15 * m_s, 1.15 * m_s] if m_s is not None and not zoom else [0]
+    ax.set_xlim(min(lo_all + band) - pad, max(hi_all + band) + pad)
     xl = T["change_ref"] + (f" ({T['pp']})" if pct else (f" ({unit})" if unit else ""))
     ax.set_xlabel(_rtl(xl), color=_C["text2"], fontsize=9)
     if zoom:
@@ -1750,7 +1751,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     lay(root, 0)
     n_leaf = max(1, y[0])
     depth_max = max(d for d, _, _ in items)
-    fig, ax = plt.subplots(figsize=(5.0 * (depth_max + 1) + 3.0, 0.72 * n_leaf + 2.6 + (1.3 if title else 0)), dpi=150)
+    fig, ax = plt.subplots(figsize=(5.0 * (depth_max + 1) + 3.0, 0.7 * n_leaf + 2.2 + (1.3 if title else 0)), dpi=150)
 
     def colours(n):
         return [col for _, cfg, col, _o in hl if any(_matches(lf, cfg) for lf in _leaf_nodes(n))]
