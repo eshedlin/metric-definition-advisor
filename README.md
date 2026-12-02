@@ -23,7 +23,8 @@ references/framework.md          11 fork dimensions + the mathematics of how for
 references/domains/catalog.md    key forks by metric family (health, business, education/social)
 references/sensitivity-pattern.md how to quantify forks on real data
 references/output-template.md    report structure
-scripts/fork_engine.py           generic sensitivity engine (pandas only)
+scripts/fork_engine.py           generic sensitivity engine (numpy + pandas)
+tests/                           pytest suite, incl. hand-computed known answers
 examples/incidence/              washout, lookback, case confirmation
 examples/churn/                  inactivity threshold, "active" definition, returners
 examples/readmission/            transfers, competing death, censoring, grain
@@ -55,9 +56,16 @@ print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))
 print(rank_markdown(res))
 ```
 
-Run the examples:
+Clustered data (several events per person): add a paired cluster bootstrap.
+```python
+from fork_engine import cluster_resampler
+res = run_forks(data, compute, FORKS, bootstrap=500, resample=cluster_resampler("patient_id"), seed=1)
+```
+
+Run the examples and tests:
 ```bash
-pip install pandas numpy
+pip install -r requirements-dev.txt
+pytest -q
 python examples/incidence/run_example.py
 python examples/churn/run_example.py
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
@@ -74,7 +82,7 @@ python examples/readmission/readmission_sensitivity.py adm.csv --status-col disc
 
 ## Limitations
 
-- CIs from the engine assume independent units. With clustered data (several events per person, people per site) use cluster bootstrap for formal inference.
+- Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data. The standalone readmission example reports analytic CIs only.
 - The catalog is a checklist, not a standard. Conventions differ by country, data source and guideline version; verify against the current source you need to match.
 - Example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
 

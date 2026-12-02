@@ -128,7 +128,7 @@ def build_episodes(df, chain, gap_days, has_status):
         return e
     d = df.copy()
     prev_dis = d.groupby("pid")["dis"].shift()
-    prev_transfer = d.groupby("pid")["transfer"].shift().fillna(False).astype(bool)
+    prev_transfer = d.groupby("pid")["transfer"].shift().astype("boolean").fillna(False).astype(bool)
     gap = (d["adm"] - prev_dis).dt.days
     linked = gap.notna() & (gap <= gap_days) & (gap >= 0)
     if has_status:

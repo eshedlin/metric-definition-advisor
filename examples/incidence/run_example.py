@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-from fork_engine import rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
 
 Y0, Y1 = pd.Timestamp("2024-01-01"), pd.Timestamp("2025-01-01")
 DX_END = pd.Timestamp("2025-06-30")
@@ -97,18 +97,22 @@ def compute(data, cfg):
         e = p.cov_end.clip(upper=Y1)
         e = e.where(p.onset.isna(), np.minimum(e, p.onset))
         den = float(((e - s).dt.days.clip(lower=0)).sum() / 365.25)
+        unit = "per person-year"
     else:
         mid = pd.Timestamp("2024-07-01")
         den = float(((p.cov_start <= mid) & (p.cov_end >= mid)).sum())
-    return {"numerator": cases, "denominator": den, "prevalent_found": len(prior)}
+        unit = "per mid-year person"
+    return {"numerator": cases, "denominator": den, "unit": unit, "prevalent_found": len(prior)}
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
+    ap.add_argument("--bootstrap", type=int, default=0, help="cluster bootstrap resamples (by person)")
     a = ap.parse_args()
     data = synthetic()
-    res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate")
+    res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate",
+                    bootstrap=a.bootstrap, resample=cluster_resampler("pid"))
     md = to_markdown(res, FORKS, "Incidence 2024 per 1,000 person-years: definition sensitivity",
                      rate_scale=1000, rate_unit="per 1,000 PY", materiality=0.5 / 1000)
     md += "\n\n" + rank_markdown(res, scale=1000, unit="per 1,000 PY")

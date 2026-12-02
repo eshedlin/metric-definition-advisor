@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
-from fork_engine import rank_markdown, run_forks, to_markdown  # noqa: E402
+from fork_engine import NotEvaluable, cluster_resampler, rank_markdown, run_forks, to_markdown  # noqa: E402
 
 M0, M1 = pd.Timestamp("2024-10-01"), pd.Timestamp("2024-11-01")
 DATA_END = pd.Timestamp("2025-03-31")
@@ -58,9 +58,8 @@ def compute(ev, cfg):
     if cfg["include_new"]:
         base |= set(first[(first >= M0) & (first < M1)].index)
     t_end = M0 + pd.Timedelta(days=cfg["threshold_days"])
-    censored = t_end > DATA_END
-    if censored:
-        raise ValueError("threshold window runs past data end")
+    if t_end > DATA_END:
+        raise NotEvaluable(f"{cfg['threshold_days']}-day window runs past the data end ({DATA_END.date()})")
     e = ev[ev.cid.isin(base)]
     # for new customers, the clock starts at their first activity
     start = pd.Series(M0, index=sorted(base))
@@ -80,9 +79,11 @@ def compute(ev, cfg):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out")
+    ap.add_argument("--bootstrap", type=int, default=0, help="cluster bootstrap resamples (by customer)")
     a = ap.parse_args()
     ev = synthetic()
-    res = run_forks(ev, compute, FORKS, grid=["threshold_days", "returners"], kind="proportion")
+    res = run_forks(ev, compute, FORKS, grid=["threshold_days", "returners"], kind="proportion",
+                    bootstrap=a.bootstrap, resample=cluster_resampler("cid"))
     md = to_markdown(res, FORKS, "Monthly churn, October 2024: definition sensitivity", materiality=0.01)
     md += "\n\n" + rank_markdown(res)
     print(md)

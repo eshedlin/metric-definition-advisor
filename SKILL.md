@@ -51,6 +51,8 @@ For each fork list: options, **mechanism** (does it change numerator, denominato
 - Use `scripts/fork_engine.py` for any metric, following `references/sensitivity-pattern.md`: write one `compute(data, cfg)` function and a `FORKS` dict; the engine runs the baseline, flips one fork at a time (OFAT), optionally runs a small grid of interacting forks, and returns a Markdown report with deltas and naive CIs.
 - Map the user's column names inside `compute`; never rename or modify their file.
 - Pre-specify the baseline (the definition you would recommend before seeing results).
+- If units are clustered (several events per person, people per site), run with `bootstrap=` and `cluster_resampler(id)` and report the paired CI of each delta. Analytic CIs assume independence.
+- Use `NotEvaluable` for configurations that cannot be computed validly, and return `"unit"` when an option changes the metric's unit.
 - Always report numerator and denominator, not just the rate. A rate that stays flat while both parts move is a finding.
 - First profile the fields each fork depends on (missingness, date validity, duplicate keys, overlapping stays). A fork cannot be evaluated on a field that is 40% missing; report that instead.
 

@@ -26,7 +26,8 @@ def compute(data, cfg):
 Rules:
 - Every fork in `cfg` must actually change the computation; a no-op fork is a bug.
 - Keep exclusion counts as extra keys: they explain *why* the denominator moved.
-- Raise an error rather than returning a number when a configuration cannot be computed validly (e.g. a window running past the data end).
+- When a configuration cannot be computed validly (e.g. a window running past the data end), `raise NotEvaluable("reason")`. The scenario is reported as not evaluable and the run continues. If the baseline itself is not evaluable, the run stops.
+- If an option changes the unit of the metric (person-years vs mid-year population, customers vs revenue), return `"unit": "..."`. Scenarios whose unit differs from the baseline are shown but not compared (no delta).
 
 ## 4. Run
 ```python
@@ -43,7 +44,12 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 - Report numerator and denominator changes, not only the rate.
 - A fork **matters** when its change is large relative to the CI and to the differences the metric must detect (framework §3.7).
 - Check direction against the prediction from framework §3. A result in the "wrong" direction is either a bug or a real feature of the data; find out which before reporting.
-- If units are clustered (several events per person, people per site), the naive CIs are too narrow. Use cluster bootstrap for formal inference.
+- If units are clustered (several events per person, people per site), the analytic CIs are too narrow. Use the cluster bootstrap:
+  ```python
+  from fork_engine import cluster_resampler
+  res = run_forks(data, compute, FORKS, bootstrap=500, resample=cluster_resampler("patient_id"), seed=1)
+  ```
+  `cluster_resampler` accepts a DataFrame or a tuple of DataFrames sharing the id column. Every scenario is computed on the same resamples, so `delta_ci_low/high` are paired CIs for the change vs baseline: the right interval for "does this fork matter?". Cost is bootstrap × scenarios runs of `compute`.
 
 ## 6. Planning mode (no data)
 Fill the same fork table with expected direction and the formula from framework §3 that sets the magnitude, and deliver `FORKS` + a `compute` skeleton so the analysis runs unchanged once data arrive.
