@@ -34,13 +34,17 @@ Rules:
 The engine is in this skill's `scripts/` folder. Import it with the skill's absolute path:
 ```python
 import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
-from fork_engine import run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler, NotEvaluable
+from fork_engine import (run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler,
+                         NotEvaluable, km_at, aj_cif_at)
 res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate",
                 bootstrap=500, resample=cluster_resampler("pid"), seed=1)
 print(to_markdown(res, FORKS, "Incidence 2024", rate_scale=1000, rate_unit="per 1,000 PY", materiality=0.5/1000))
 print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 ```
-- `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it.
+- `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it. `to_markdown(..., scale=100, unit="%")` displays a probability as a percentage.
+- Survival quantities: use `km_at(t, time, event)` and `aj_cif_at(t, time, cause, k)` from `fork_engine` (tested) rather than writing estimators by hand.
+- Identical configurations are computed once (grid cells equal to the baseline are labelled `= baseline` and not classified).
+- Re-running forks near a materiality boundary with a larger B: `run_forks(..., subset=["fork_a", "fork_b"], bootstrap=1000)`. `progress=True` prints progress and time left.
 - `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd), `statistic` (any other scalar returned as `value`: median, percentile, Kaplan-Meier survival, cumulative incidence, a contrast or rank statistic; CI only via bootstrap).
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
 - `materiality` (m): the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). With a bootstrap, each scenario is classified by its paired CI: `[material]` (CI entirely beyond ±m), `[negligible]` (CI entirely within ±m), `[indeterminate]` (CI overlaps ±m). Without a bootstrap only point changes ≥ m are marked, as uncertain.

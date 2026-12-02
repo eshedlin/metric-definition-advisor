@@ -9,8 +9,10 @@ Mode: data / aggregate / planning.
 Materiality: ___ (source: user / benchmark or between-unit gap / precision-based fallback = CI half-width; if fallback, also judge by Δ rel).
 If the purpose is comparison: the contrast quantified (difference, ratio, slope, rank statistic).
 Assumptions made without confirmation: ...
+If the user could not be asked: how the recommendation would change under the main alternative purpose.
 
 ## 2. Recommended definition
+Headline estimate under it, followed by the range across the material forks (so the reader sees how much the number depends on the definition).
 One paragraph precise enough to implement without questions:
 unit, eligibility, exclusions, event, time zero, window and boundary,
 episode rules, washout, censoring rule, competing events, coverage,
@@ -22,7 +24,7 @@ Basis = data shown here / external evidence (cite) / assumption.
 Certainty = high / moderate / low.
 
 ## 4. Quantified impact
-Data mode: sensitivity table (estimate, CI, Δ num, Δ den, Δ abs with paired CI, Δ rel),
+Data mode: sensitivity table (estimate, CI, Δ num and Δ den where the metric has them, Δ abs with paired CI, Δ rel where meaningful),
 then forks ranked by size. State the CI method.
 Aggregate mode: the §3 formula with the real counts, arithmetic shown.
 Planning mode: expected direction + the formula that determines magnitude.

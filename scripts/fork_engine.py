@@ -148,6 +148,50 @@ def _analytic_ci(out: dict, kind: str, level: float):
     return (math.nan, math.nan)
 
 
+# --------------------------------------------------------------------------- survival helpers
+
+def _surv_table(time, status):
+    t = np.asarray(time, dtype=float)
+    st = np.asarray(status)
+    ok = ~np.isnan(t)
+    return t[ok], st[ok]
+
+
+def km_at(t: float, time, event) -> float:
+    """Kaplan-Meier survival S(t) (product-limit).
+
+    time: follow-up times; event: 1/True = event, 0/False = censored. At tied times
+    events are counted before censorings (censored units are at risk at their own time).
+    """
+    tt, ev = _surv_table(time, event)
+    ev = ev.astype(bool)
+    s = 1.0
+    for u in np.unique(tt[ev & (tt <= t)]):
+        n = np.sum(tt >= u)
+        d = np.sum((tt == u) & ev)
+        s *= 1 - d / n
+    return float(s)
+
+
+def aj_cif_at(t: float, time, cause, k) -> float:
+    """Aalen-Johansen cumulative incidence of cause k at time t.
+
+    cause: 0 = censored, any other value = the cause of the event (e.g. 1 = discontinued,
+    2 = died). CIF_k(t) = sum over event times u <= t of S(u-) * d_k(u) / n(u), where S is
+    the all-cause Kaplan-Meier survival.
+    """
+    tt, cs = _surv_table(time, cause)
+    any_ev = cs != 0
+    s_prev, cif = 1.0, 0.0
+    for u in np.unique(tt[any_ev & (tt <= t)]):
+        n = np.sum(tt >= u)
+        d_all = np.sum((tt == u) & any_ev)
+        d_k = np.sum((tt == u) & (cs == k))
+        cif += s_prev * d_k / n
+        s_prev *= 1 - d_all / n
+    return float(cif)
+
+
 # --------------------------------------------------------------------------- resampling
 
 def cluster_resampler(id_col: str, anchor_table: int = 0) -> Callable:
@@ -238,7 +282,8 @@ MIN_CLUSTERS = 20
 def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None,
               grid: list[str] | None = None, kind: str = "proportion",
               bootstrap: int = 0, resample: Callable | None = None, seed: int = 0,
-              level: float = 0.95, progress: bool = False) -> pd.DataFrame:
+              level: float = 0.95, progress: bool = False, subset: list[str] | None = None,
+              relative: bool | None = None) -> pd.DataFrame:
     """Run baseline + one-fork-at-a-time (+ optional grid). See module docstring.
 
     kind: "proportion" (Wilson CI), "rate" (events / person-time, exact Poisson CI),
@@ -248,6 +293,12 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
           cumulative incidence, a between-group difference, a rank correlation; CI only via
           bootstrap).
     progress: print bootstrap progress and an estimated time remaining to stderr.
+    subset: only run these forks one at a time (baseline always included); use it to
+          re-run the forks near a materiality boundary with a larger B.
+    relative: report Δ rel (default: yes, except kind="statistic"; set True for bounded
+          statistics such as a survival probability, False for contrasts).
+    Identical configurations (e.g. a grid cell equal to the baseline) are computed once
+    and reused; grid cells equal to the baseline are labelled and not classified.
     With fewer than MIN_CLUSTERS resampled clusters the bootstrap is flagged as
     unreliable and no materiality class is assigned.
     """
@@ -270,17 +321,37 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     if bootstrap and resample is None:
         raise ValueError("bootstrap > 0 needs a resample function: cluster_resampler(id) or row_resampler()")
 
+    if subset:
+        unknown = set(subset) - set(forks)
+        if unknown:
+            raise KeyError(f"subset has unknown forks: {unknown}")
     scen = _scenarios(forks, base, grid)
+    if subset:
+        scen = [sc for sc in scen if sc[1] in ("", "grid") or sc[1] in subset]
+
+    def key(cfg):
+        return tuple(sorted((k, repr(v)) for k, v in cfg.items()))
+
+    cache = {}
+
+    def run(d, cfg, store):
+        kk = key(cfg)
+        if kk not in store:
+            try:
+                store[kk] = ("ok", compute(d, cfg))
+            except NotEvaluable as e:
+                store[kk] = ("ne", e)
+        return store[kk]
 
     rows = []
     for label, fork, opt, cfg in scen:
         row = {"scenario": label, "fork": fork, "option": opt, "note": ""}
-        try:
-            out = compute(data, cfg)
-        except NotEvaluable as e:
-            row.update(estimate=math.nan, ci_low=math.nan, ci_high=math.nan, note=f"not evaluable: {e}")
+        status, out = run(data, cfg, cache)
+        if status == "ne":
+            row.update(estimate=math.nan, ci_low=math.nan, ci_high=math.nan, note=f"not evaluable: {out}")
             rows.append(row)
             continue
+        out = dict(out)
         clash = _RESERVED & set(out)
         if clash:
             raise ValueError(f"compute() returned reserved keys {sorted(clash)}; rename them")
@@ -316,13 +387,20 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         _add_note(res, ~comparable, "unit differs from baseline: not compared")
 
     res["delta_abs"] = (res["estimate"] - b).where(comparable)
-    if kind == "statistic" or not b:
+    use_rel = (kind != "statistic") if relative is None else relative
+    if not use_rel or not b:
         res["delta_rel"] = math.nan   # not meaningful for contrasts or a zero baseline
     else:
         res["delta_rel"] = (res["estimate"] / b - 1).where(comparable)
     for c in ("numerator", "denominator"):
         if c in res:
             res[f"delta_{c}"] = (res[c] - base_row[c]).where(comparable)
+
+    # grid cells that are the baseline configuration
+    base_key = key(base)
+    is_base_cfg = pd.Series([key(sc[3]) == base_key for sc in scen], index=res.index)
+    dup_base = is_base_cfg & (res["fork"] == "grid")
+    _add_note(res, dup_base, "= baseline")
 
     # possible no-op forks: an OFAT scenario identical to the baseline
     keys = [c for c in ("numerator", "denominator", "value") if c in res]
@@ -346,13 +424,13 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
                 el = time.time() - t0
                 print(f"bootstrap {i}/{bootstrap}, ~{el / i * (bootstrap - i):.0f}s left", file=sys.stderr)
             d = resample(data, rng)
+            store = {}
             for j, (_, _, _, cfg) in enumerate(scen):
                 if not evaluable.iloc[j]:
                     continue
-                try:
-                    boot[i, j] = _estimate(compute(d, cfg), kind)
-                except NotEvaluable:
-                    pass
+                status, out = run(d, cfg, store)
+                if status == "ok":
+                    boot[i, j] = _estimate(out, kind)
         a = (1 - level) / 2 * 100
 
         def pct(m, q):
@@ -378,6 +456,7 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     res.attrs["kind"] = kind
     res.attrs["level"] = level
     res.attrs["bootstrap"] = bootstrap
+    res.attrs["is_base_cfg"] = is_base_cfg.tolist()
     return res
 
 
@@ -392,12 +471,21 @@ def _isnan(x):
         return False
 
 
-def _fmt(x, kind, scale):
+def _fmt(x, kind, scale, unit=""):
     if _isnan(x):
         return ""
     if kind == "proportion":
         return f"{100 * x:.2f}%"
-    return f"{x * scale:.3f}"
+    suffix = "%" if unit == "%" else ""
+    return f"{x * scale:.3f}{suffix}"
+
+
+def _cell(v):
+    if _isnan(v):
+        return ""
+    if isinstance(v, (float, np.floating)) and float(v).is_integer():
+        return str(int(v))
+    return str(v)
 
 
 _CORE = {"scenario", "fork", "option", "note", "estimate", "ci_low", "ci_high", "numerator",
@@ -420,7 +508,8 @@ def classify(delta_abs, ci_low, ci_high, materiality, has_ci=True):
 
 
 def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 1.0,
-                rate_unit: str = "", materiality: float | None = None) -> str:
+                rate_unit: str = "", materiality: float | None = None,
+                scale: float | None = None, unit: str | None = None) -> str:
     """Markdown report.
 
     materiality m: smallest |change| (in estimate units) that matters for the decision.
@@ -430,11 +519,18 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
       [negligible]     CI entirely inside (-m, m)
       [indeterminate]  CI overlaps the threshold
     Without a bootstrap only the point change is known: [point >= m, uncertainty not assessed].
+    scale / unit: display multiplier and unit for any kind (e.g. scale=100, unit="%" for a
+    survival probability); rate_scale / rate_unit are kept as aliases.
     """
+    if scale is not None:
+        rate_scale = scale
+    if unit is not None:
+        rate_unit = unit
     kind = res.attrs.get("kind", "proportion")
     base = res.attrs.get("baseline", {})
     level = res.attrs.get("level", 0.95)
-    unit = " pp" if kind == "proportion" else (f" {rate_unit}" if rate_unit else "")
+    unit = " pp" if kind == "proportion" else (
+        " pp" if rate_unit == "%" else (f" {rate_unit}" if rate_unit else ""))
     dscale = 100 if kind == "proportion" else rate_scale
     L = [f"# {title}", "", "## Baseline definition", ""]
     L += [f"- **{k}** = `{base.get(k)}`: {f['description']}" for k, f in forks.items()]
@@ -448,11 +544,12 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     L += ["", "## Results", "", head, "|" + "---|" * (head.count("|") - 1)]
     for _, r in res.iterrows():
         flag = ""
-        if r.scenario != "BASELINE":
+        if r.scenario != "BASELINE" and "= baseline" not in r.note:
             cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci)
             flag = f" [{cls}]" if cls else ""
-        ci = "" if _isnan(r.ci_low) else f"{_fmt(r.ci_low, kind, rate_scale)} to {_fmt(r.ci_high, kind, rate_scale)}"
-        cells = [f"{r.scenario}{flag}", _fmt(r.estimate, kind, rate_scale), ci]
+        ci = ("" if _isnan(r.ci_low) or res.attrs.get("few_clusters") else
+              f"{_fmt(r.ci_low, kind, rate_scale, rate_unit)} to {_fmt(r.ci_high, kind, rate_scale, rate_unit)}")
+        cells = [f"{r.scenario}{flag}", _fmt(r.estimate, kind, rate_scale, rate_unit), ci]
         if has_nd:
             if _isnan(r.get("numerator")):
                 cells += ["", "", "", ""]
@@ -477,7 +574,7 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     if extra:
         L += ["", "## Diagnostics", "", "| Scenario | " + " | ".join(extra) + " |", "|" + "---|" * (len(extra) + 1)]
         for _, r in res.iterrows():
-            L.append(f"| {r.scenario} | " + " | ".join("" if _isnan(r[c]) else str(r[c]) for c in extra) + " |")
+            L.append(f"| {r.scenario} | " + " | ".join(_cell(r[c]) for c in extra) + " |")
     return "\n".join(L)
 
 

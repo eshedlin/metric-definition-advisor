@@ -46,13 +46,15 @@ Worked, runnable examples: `examples/incidence/`, `examples/churn/`, `examples/r
 ### Medication persistence
 Persistence is the duration from initiation to discontinuation of therapy; compliance/adherence is the extent of conformity to the dosing regimen. They are different constructs (Cramer et al., 2008).
 - **Permissible gap** [3,5]: fixed days (30, 60, 90) vs a percentage of the previous fill's days' supply; results are very sensitive to it.
+- **Discontinuation date** [4]: the last day of supply vs the end of the permissible gap. Dating at supply end is a convention choice that moves the estimate, and it creates an **ascertainment lag**: a stop can only be confirmed `gap` days later, so follow-up must be censored at the end of observation **minus the gap**, not at the end of observation, or recent stoppers stay wrongly in the risk set.
 - **Switching and add-on** [3]: does a switch within the class (or to another class) count as persistent? Drug-level vs class-level persistence.
-- **New vs prevalent users** [7]: washout without fills before the index fill; prevalent users are survivors of early discontinuation (persistence looks higher).
-- **Stockpiling and early refills** [6]: carry forward oversupply or not; cap carry-over.
-- **Days' supply quality** [3]: missing or implausible values (impute, exclude, cap).
+- **New vs prevalent users and returners** [7]: washout without fills before the index fill; define the washout by fill dates or by supply coverage (a fill before the window whose supply runs into it). People who restart after the washout ("returners") are new users under a fill-date washout. Prevalent users are survivors of early discontinuation (persistence looks higher).
+- **Supply accounting** [6]: *carry-over* = an early refill's supply starts when the previous supply ends (stockpiling counts); *no carry-over* = each fill covers fill date to fill date + days' supply, and the end of coverage is the running maximum of those ends (a short early refill does not shorten a long previous fill). Cap carried-over supply if needed.
+- **Days' supply quality** [3]: missing, zero or implausible values (impute from the drug's usual supply, exclude, or cap).
 - **Inpatient days** [2]: extend supply over hospital stays or not.
-- **Censoring and competing events** [8,9]: death, disenrolment or end of data before 365 days. Options: restrict to people with complete follow-up (proportion; selects survivors), Kaplan-Meier persistence at 365 days with death/disenrolment censored (assumes non-informative censoring), or Aalen-Johansen with death as a competing event. Never count censored people as persistent or as non-persistent.
-- **Estimand**: share persistent at 1 year vs median time to discontinuation. In the engine, return KM survival at day 365 as `value` with `kind="statistic"` and bootstrap by person.
+- **Censoring and competing events** [8,9]: death, disenrolment or end of data before 365 days. Options: (a) restrict to people observable to day 365 + gap regardless of outcome (an outcome-independent complete-follow-up cohort; restricting on anything that depends on discontinuation selects on the outcome), (b) Kaplan-Meier persistence at day 365 with death and disenrolment censored (assumes non-informative censoring), or (c) Aalen-Johansen with death as a competing event. Never count censored people as persistent or as non-persistent.
+- **Data coverage check**: the data must run to the end of the index period + 365 days + the longest gap considered; otherwise raise `NotEvaluable`.
+- **Estimand**: share persistent at 1 year vs median time to discontinuation. In the engine, use `km_at` / `aj_cif_at` from `fork_engine` (tested product-limit and Aalen-Johansen estimators), return the value with `kind="statistic"` (and `relative=True` if Δ rel is wanted), and bootstrap by person.
 
 ### Screening / coverage indicators
 - **Eligible population** [2]: age bands, exclusions (prior disease, prior procedures), insurance continuity.

@@ -77,7 +77,8 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 - Use the engine as described in `references/sensitivity-pattern.md` (API, kinds, `NotEvaluable`, `unit`, resamplers, cost). Import it with this skill's absolute path:
   ```python
   import sys; sys.path.insert(0, "<absolute path of this skill>/scripts")
-  from fork_engine import run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler, NotEvaluable
+  from fork_engine import (run_forks, to_markdown, rank_markdown, cluster_resampler, row_resampler,
+                           NotEvaluable, km_at, aj_cif_at)
   ```
 - Write one `compute(data, cfg)` and a `FORKS` dict; map the user's column names inside `compute` and never modify their file. Pre-specify the baseline (the definition you would recommend before seeing results).
 - Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B.
@@ -100,7 +101,7 @@ Then state the **limits of inference** and, where a paired CI exists, classify e
 
 ### Step 6. QA before returning
 - Facts: every attributed convention checked against its source.
-- Arithmetic: estimates recomputed from numerator/denominator; deltas recomputed.
+- Arithmetic: estimates recomputed from numerator/denominator; deltas recomputed. For statistics without a numerator (survival, medians, contrasts), cross-check against an independent route: e.g. KM without censoring equals the simple proportion, KM against an established library if available, a contrast against the two estimates it is built from.
 - Consistency: the recommended definition matches the fork table and the code.
 
 ## Output format

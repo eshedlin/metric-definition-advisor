@@ -101,6 +101,7 @@ Fix the materiality m first (the smallest change that would alter a decision, ra
 | Missingness of each fork's driver field | A fork cannot be evaluated on missing data; report it |
 | Data window start and end | Needed for lookback and censoring forks |
 | Coverage (which sites/insurers) | Determines dimension 10 |
+| Records outside the person's valid window (events after death, before enrolment start, after disenrolment) | Common in dispensing and claims data; decide whether to drop, and report the counts |
 
 ## References
 

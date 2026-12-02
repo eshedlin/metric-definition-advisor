@@ -6,7 +6,7 @@ import pytest
 
 from collections import namedtuple
 
-from fork_engine import (NotEvaluable, classify, cluster_resampler, poisson_count_ci, poisson_rate_ci, rank_forks,
+from fork_engine import (NotEvaluable, aj_cif_at, classify, km_at, cluster_resampler, poisson_count_ci, poisson_rate_ci, rank_forks,
                          rank_markdown, row_resampler, run_forks, to_markdown, wilson_ci)
 
 
@@ -365,3 +365,57 @@ def test_few_clusters_bootstrap_is_flagged_and_not_classified():
     assert res.attrs["few_clusters"] == 1
     md = to_markdown(res, forks, "t", materiality=0.01)
     assert "UNRELIABLE" in md and "| f = 1 [material]" not in md
+    assert "40.00% to 40.00%" not in md   # zero-width CIs from one cluster are not shown
+
+
+def test_km_and_aalen_johansen_hand_computed():
+    t = [1, 2, 3, 4, 5]
+    e = [1, 0, 1, 1, 0]
+    # S(1)=4/5, S(3)=0.8*2/3, S(4)=0.5333*1/2
+    assert km_at(0.5, t, e) == 1.0
+    assert km_at(3, t, e) == pytest.approx(0.8 * 2 / 3)
+    assert km_at(4, t, e) == pytest.approx(0.8 * 2 / 3 / 2)
+    cause = [1, 0, 2, 1, 0]
+    c1, c2 = aj_cif_at(5, t, cause, 1), aj_cif_at(5, t, cause, 2)
+    assert c1 == pytest.approx(0.2 + (0.8 * 2 / 3) * 0.5)
+    assert c2 == pytest.approx(0.8 / 3)
+    assert c1 + c2 == pytest.approx(1 - km_at(5, t, [c != 0 for c in cause]))
+
+
+def test_km_ties_events_before_censoring_and_no_censoring_equals_proportion():
+    # tie at t=2: one event and one censoring; the censored unit is at risk at t=2
+    assert km_at(2, [1, 2, 2, 3], [0, 1, 0, 1]) == pytest.approx(1 - 1 / 3)
+    rng = np.random.default_rng(0)
+    t = rng.integers(1, 400, 300)
+    assert km_at(365, t, np.ones(300)) == pytest.approx(np.mean(t > 365))
+
+
+def test_identical_configs_computed_once_and_grid_baseline_not_classified():
+    calls = []
+    forks = {"a": {"options": [0, 1], "description": ""}, "b": {"options": [0, 1], "description": ""}}
+
+    def c(d, cfg):
+        calls.append(tuple(sorted(cfg.items())))
+        return {"numerator": 10 + 5 * cfg["a"] + cfg["b"], "denominator": 100}
+
+    res = run_forks(None, c, forks, grid=["a", "b"])
+    assert len(calls) == len(set(calls)) == 4
+    md = to_markdown(res, forks, "t", materiality=0.001)
+    line = next(l for l in md.splitlines() if l.startswith("| grid: a=0, b=0"))
+    assert "= baseline" in line and "[" not in line.split("|")[1]
+
+
+def test_subset_reruns_selected_forks_only():
+    forks = {"a": {"options": [0, 1], "description": ""}, "b": {"options": [0, 1], "description": ""}}
+    res = run_forks(None, lambda d, cfg: {"numerator": 3 + cfg["a"] + cfg["b"], "denominator": 10}, forks,
+                    subset=["b"])
+    assert list(res.scenario) == ["BASELINE", "b = 1"]
+
+
+def test_relative_change_for_bounded_statistic_and_scale_unit():
+    forks = {"g": {"options": [60, 30], "description": ""}}
+    res = run_forks(None, lambda d, cfg: {"value": 0.412 if cfg["g"] == 60 else 0.30}, forks,
+                    kind="statistic", relative=True)
+    assert res.iloc[1].delta_rel == pytest.approx(0.30 / 0.412 - 1)
+    md = to_markdown(res, forks, "KM", scale=100, unit="%")
+    assert "41.200%" in md and "Δ abs pp" in md
