@@ -982,13 +982,22 @@ def _dci(d, lo, hi, scale, pct, T, nd=None):
         nd = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
     if not _isnan(lo) and nd is not None:
         # more decimals while a bound would print identical to the change (looks like a zero-width CI)
+        def zero(v):                   # a nonzero bound that prints as zero hides its sign
+            return v != 0 and float(_dnum(v, scale, pct, nd).split()[0].replace(",", "")) == 0
         while nd < 4 and ((lo != d and _dnum(lo, scale, pct, nd) == _dnum(d, scale, pct, nd))
-                          or (hi != d and _dnum(hi, scale, pct, nd) == _dnum(d, scale, pct, nd))):
+                          or (hi != d and _dnum(hi, scale, pct, nd) == _dnum(d, scale, pct, nd))
+                          or zero(lo) or zero(hi)):
             nd += 1
     out = _dnum(d, scale, pct, nd)
     if not _isnan(lo):
         out += f" ({_dnum(lo, scale, pct, nd)} {T['to']} {_dnum(hi, scale, pct, nd)})"
     return out
+
+
+def _mark_approx(forks, f, label, T):
+    """Mark an approximated fork, unless its option label already says so."""
+    return (forks.get(f, {}).get("status") == "approximated"
+            and not any(w in str(label).lower() for w in ("approximat", "קירוב", "מקורב")))
 
 
 def _near_nd(lo, hi, m, pct, scale=1.0, d=None):
@@ -1297,7 +1306,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n)
                 if nd_n is not None:
                     d += f"; {T['near_m']}"
-                alt = r.alternative + (f" ({T['approx']})" if forks.get(r.fork, {}).get("status") == "approximated" else "")
+                alt = r.alternative + (f" ({T['approx']})" if _mark_approx(forks, r.fork, r.alternative, T) else "")
                 L.append(f"| {r.question} | {alt} | {d} |{recs} {why_cell(r.fork)} |")
         else:
             L += [f"| {T['question']} | {T['choice']} | {T['result']} |", "|---|---|---|"]
@@ -1616,7 +1625,7 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
                         ms=8, zorder=4)
         az.tick_params(axis="y", left=False)
     ax.set_yticks(range(len(rk)))
-    ax.set_yticklabels([_rtl(_qa(q, a) + (f" ({T['approx']})" if forks.get(f_, {}).get("status") == "approximated" else ""))
+    ax.set_yticklabels([_rtl(_qa(q, a) + (f" ({T['approx']})" if _mark_approx(forks, f_, a, T) else ""))
                         for q, a, f_ in zip(rk.question, rk.alternative, rk.fork)], fontsize=8)
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch

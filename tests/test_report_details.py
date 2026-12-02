@@ -282,3 +282,11 @@ def test_equal_bound_not_padded_and_note_translation_checked():
     forks = {"a": {"options": [0, 1], "question": {"en": "A?", "he": "א?"},
                    "recommend": {"p": {"option": 0, "why": {"en": "w", "he": "ו"}, "note": "English only note"}}}}
     assert "a.recommend[p].note" in _untranslated(forks, {"p": {"en": "P", "he": "פ"}}, None, "he")
+
+
+def test_bound_rounding_to_zero_keeps_its_sign_and_approx_not_doubled():
+    from fork_engine import _TXT, _dci, _mark_approx
+    assert _dci(-0.0002, -0.0004, 0.00003, 1, True, _TXT["en"]) == "-0.020 pp (-0.040 pp to +0.003 pp)"
+    f = {"x": {"status": "approximated"}}
+    assert not _mark_approx(f, "x", "unplanned only (approximate)", _TXT["en"])
+    assert _mark_approx(f, "x", "no", _TXT["en"])
