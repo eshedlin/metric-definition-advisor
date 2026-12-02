@@ -191,3 +191,27 @@ def test_dayfirst_flag_does_not_corrupt_iso_dates(tmp_path):
     f.write_text("patient_id,admit_date,discharge_date\n1,2024-01-08,2024-01-09\n1,2024-01-20,2024-01-25\n")
     r = cli(str(f), "--dayfirst", "--data-end", "2024-12-31")
     assert r.returncode == 0 and "last_discharge: 2024-01-25" in r.stdout
+
+
+def test_missing_patient_id_rows_are_dropped_and_reported(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text("patient_id,admit_date,discharge_date\n,2024-01-01,2024-01-02\n,2024-01-10,2024-01-11\n"
+                 "1,2024-02-01,2024-02-03\n1,2024-02-10,2024-02-12\n2,2024-03-01,2024-03-02\n")
+    r = cli(str(f), "--data-end", "2024-12-31", "--bootstrap", "5")
+    assert r.returncode == 0, r.stderr
+    assert "missing_patient_id: 2" in r.stdout
+    base = next(l for l in r.stdout.splitlines() if l.startswith("| BASELINE"))
+    assert base.split("|")[4].strip() == "1" and base.split("|")[5].strip() == "3"
+
+
+def test_transfer_gap_counts_calendar_days_with_times_of_day():
+    df = pd.DataFrame({"pid": [1, 1], "adm": pd.to_datetime(["2024-01-01 09:00", "2024-01-07 01:00"]),
+                       "dis": pd.to_datetime(["2024-01-05 23:00", "2024-01-09 10:00"]),
+                       "status": ["transfer", "home"], "planned": [False, False], "dod": [pd.NaT, pd.NaT]})
+    df["died"] = False
+    df["transfer"] = df.status.eq("transfer")
+    df["ama"] = False
+    d = clean(df)
+    # calendar gap 01-05 -> 01-07 is 2 days: not chained with a 1-day transfer gap
+    out = compute(d, BASE, 30, "2024-12-31", 1, True)
+    assert (out["numerator"], out["denominator"]) == (1, 2)

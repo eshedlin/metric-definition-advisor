@@ -58,10 +58,12 @@ DAY = np.timedelta64(1, "D")
 def compute(ev, cfg):
     """Monthly churn for October 2024.
 
-    A customer churns when a gap after an activity exceeds T days; the churn date under
-    "inactivity_reached" is last activity + T. Denominator: customers whose last activity
-    before Oct 1 is at most T days earlier (not yet churned before the month), plus new
-    customers if include_new.
+    A customer churns when a gap after an activity exceeds T days. The churn date is
+    last activity + T ("inactivity_reached") or the last activity itself ("last_activity").
+    Denominator (risk set): customers seen before October whose first churn date, under the
+    same assignment, is not before Oct 1 (not yet churned), plus new customers if include_new.
+    So each churner enters exactly one month's numerator and is not kept in later months'
+    denominators.
     Numerator: those whose first churn point (last activity followed by a gap > T, or by
     the data end) has its churn date inside October.
     """
@@ -75,15 +77,12 @@ def compute(ev, cfg):
     for a, b in zip(starts[:-1], starts[1:]):
         d = np.unique(dates[a:b])
         k0 = np.searchsorted(d, m0)            # first activity on/after Oct 1
-        if k0 > 0:                             # existing customer
-            if (m0 - d[k0 - 1]) / DAY > T:
-                continue                       # churn date (last + T) fell before the month
+        if k0 > 0:                             # existing customer: start from last activity before Oct 1
             k = k0 - 1
         elif k0 < len(d) and d[k0] < m1 and cfg["include_new"]:
             k = k0                             # new this month
         else:
             continue
-        den += 1
         while True:                            # walk to the first churn point
             nxt = d[k + 1] if k + 1 < len(d) else None
             if nxt is None or (nxt - d[k]) / DAY > T:
@@ -91,12 +90,14 @@ def compute(ev, cfg):
             k += 1
             if d[k] >= m1:
                 break
-        if d[k] >= m1:
-            continue                           # still active through October
-        if nxt is None and d[k] + T * DAY > end:
+        active_through = d[k] >= m1            # no churn point before November
+        if not active_through and nxt is None and d[k] + T * DAY > end:
             raise NotEvaluable(f"{T}-day inactivity cannot be observed before the data end ({DATA_END.date()})")
         cdate = d[k] + T * DAY if cfg["churn_date"] == "inactivity_reached" else d[k]
-        if not (m0 <= cdate < m1):
+        if not active_through and cdate < m0:
+            continue                           # already churned before October: not at risk
+        den += 1
+        if active_through or cdate >= m1:
             continue
         if cfg["returners"] == "not_churn":
             if cdate + HORIZON * DAY > end:

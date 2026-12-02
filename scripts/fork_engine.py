@@ -166,7 +166,10 @@ def cluster_resampler(id_col: str, anchor_table: int = 0) -> Callable:
         dtypes = {str(t[id_col].dtype) for t in tables}
         if len(dtypes) > 1:
             raise TypeError(f"id column '{id_col}' has different dtypes across tables: {dtypes}")
+        if any(t[id_col].isna().any() for t in tables):
+            raise ValueError(f"id column '{id_col}' has missing values; drop or fix them before resampling")
         ids = pd.unique(tables[anchor_table][id_col])
+        resample.n_clusters = len(ids)
         drawn = rng.choice(ids, size=len(ids), replace=True)
         mapping = pd.DataFrame({id_col: drawn, "__new_id": np.arange(len(drawn))})
         out = []
@@ -187,6 +190,7 @@ def cluster_resampler(id_col: str, anchor_table: int = 0) -> Callable:
 def row_resampler() -> Callable:
     """Return resample(df, rng) that resamples rows of a DataFrame (independent units)."""
     def resample(df, rng: np.random.Generator):
+        resample.n_clusters = len(df)
         idx = rng.integers(0, len(df), size=len(df))
         return df.iloc[np.sort(idx)].reset_index(drop=True)
     return resample
@@ -228,10 +232,13 @@ def _add_note(res, mask, text):
     res.loc[mask, "note"] = res.loc[mask, "note"].apply(lambda n: f"{n}; {text}" if n else text)
 
 
+MIN_CLUSTERS = 20
+
+
 def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None,
               grid: list[str] | None = None, kind: str = "proportion",
               bootstrap: int = 0, resample: Callable | None = None, seed: int = 0,
-              level: float = 0.95) -> pd.DataFrame:
+              level: float = 0.95, progress: bool = False) -> pd.DataFrame:
     """Run baseline + one-fork-at-a-time (+ optional grid). See module docstring.
 
     kind: "proportion" (Wilson CI), "rate" (events / person-time, exact Poisson CI),
@@ -240,6 +247,9 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
           "statistic" (any other scalar returned as "value": median, Kaplan-Meier survival,
           cumulative incidence, a between-group difference, a rank correlation; CI only via
           bootstrap).
+    progress: print bootstrap progress and an estimated time remaining to stderr.
+    With fewer than MIN_CLUSTERS resampled clusters the bootstrap is flagged as
+    unreliable and no materiality class is assigned.
     """
     if kind not in ("proportion", "rate", "ratio", "mean", "statistic"):
         raise ValueError(f"unknown kind {kind}")
@@ -326,9 +336,15 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     res.attrs["ci_method"] = ("analytic (assumes independent units)" if kind not in ("ratio", "statistic")
                               else "none without bootstrap")
     if bootstrap:
+        import sys
+        import time
         rng = np.random.default_rng(seed)
         boot = np.full((bootstrap, len(scen)), np.nan)
+        t0 = time.time()
         for i in range(bootstrap):
+            if progress and i and (i % max(1, bootstrap // 10) == 0):
+                el = time.time() - t0
+                print(f"bootstrap {i}/{bootstrap}, ~{el / i * (bootstrap - i):.0f}s left", file=sys.stderr)
             d = resample(data, rng)
             for j, (_, _, _, cfg) in enumerate(scen):
                 if not evaluable.iloc[j]:
@@ -353,6 +369,10 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         short = evaluable & (res["delta_boot_valid"] < bootstrap)
         _add_note(res, short, "some bootstrap replicates failed: CI conditional on success")
         res.attrs["ci_method"] = f"percentile bootstrap, {bootstrap} resamples (paired across scenarios)"
+        k = getattr(resample, "n_clusters", None)
+        if k is not None and k < MIN_CLUSTERS:
+            res.attrs["few_clusters"] = k
+            res.attrs["ci_method"] += f"; UNRELIABLE: only {k} clusters resampled, no classes assigned"
 
     res.attrs["baseline"] = base
     res.attrs["kind"] = kind
@@ -420,7 +440,7 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     L += [f"- **{k}** = `{base.get(k)}`: {f['description']}" for k, f in forks.items()]
     L += ["", f"CI method: {res.attrs.get('ci_method', 'analytic')}, level {level:.0%}."]
     has_nd = "numerator" in res
-    has_dci = "delta_ci_low" in res
+    has_dci = "delta_ci_low" in res and not res.attrs.get("few_clusters")
     head = f"| Scenario | Estimate | {level:.0%} CI |"
     if has_nd:
         head += " Num | Den | Δ num | Δ den |"

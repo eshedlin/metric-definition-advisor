@@ -350,3 +350,18 @@ def test_nan_numerator_in_a_scenario_does_not_crash():
         res = run_forks(None, lambda d, cfg: {"numerator": 3 if cfg["f"] == 1 else float("nan"),
                                               "denominator": 10}, forks, kind=kind)
         assert math.isnan(res.iloc[1].estimate)
+
+
+def test_cluster_resampler_rejects_missing_ids():
+    with pytest.raises(ValueError, match="missing"):
+        cluster_resampler("pid")(pd.DataFrame({"pid": [1.0, float("nan")]}), np.random.default_rng(0))
+
+
+def test_few_clusters_bootstrap_is_flagged_and_not_classified():
+    df = pd.DataFrame({"pid": [7, 7, 7], "y": [1, 0, 1]})
+    forks = {"f": {"options": [0, 1], "description": ""}}
+    res = run_forks(df, lambda d, cfg: {"numerator": int(d.y.sum()) + cfg["f"], "denominator": 5}, forks,
+                    bootstrap=20, resample=cluster_resampler("pid"), seed=0)
+    assert res.attrs["few_clusters"] == 1
+    md = to_markdown(res, forks, "t", materiality=0.01)
+    assert "UNRELIABLE" in md and "| f = 1 [material]" not in md

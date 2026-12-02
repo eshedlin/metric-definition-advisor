@@ -106,6 +106,7 @@ def profile(df):
     out = {
         "rows": rows,
         "patients": int(df["pid"].nunique()),
+        "missing_patient_id": int(df["pid"].isna().sum()),
         "unparseable_or_missing_dates": int(df["adm"].isna().sum() + df["dis"].isna().sum()),
         "discharge_before_admission": int((df["dis"] < df["adm"]).sum()),
         "exact_duplicate_stays": int(df.duplicated(["pid", "adm", "dis"]).sum()),
@@ -123,7 +124,7 @@ def profile(df):
 
 
 def clean(df):
-    df = df.dropna(subset=["adm", "dis"])
+    df = df.dropna(subset=["pid", "adm", "dis"])   # rows without a patient id cannot be linked
     df = df[df["dis"] >= df["adm"]]
     df = df.drop_duplicates(["pid", "adm", "dis"])
     return df.sort_values(["pid", "adm", "dis"], kind="stable").reset_index(drop=True)
@@ -151,7 +152,7 @@ def build_episodes(df, chain, gap_days, has_status):
                            .groupby(d["pid"], sort=False).ffill())
         prev_holder_transfer = (holder_transfer.groupby(d["pid"], sort=False).shift()
                                 .fillna(False).astype(bool))
-        gap = (d["adm"] - prev_max_dis).dt.days
+        gap = (d["adm"].dt.normalize() - prev_max_dis.dt.normalize()).dt.days   # calendar days, as the window
         t_link = same_pid & gap.notna() & (gap >= 0) & (gap <= gap_days)
         if has_status:
             t_link &= prev_holder_transfer

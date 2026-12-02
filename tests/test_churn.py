@@ -28,3 +28,16 @@ def test_gap_of_exactly_T_is_not_churn():
 def test_activity_on_first_of_month_keeps_customer_active():
     out = compute(ev([(1, "2024-09-20"), (1, "2024-10-01"), (1, "2024-10-20"), (1, "2024-11-30")]), BASE)
     assert (out["numerator"], out["denominator"]) == (0, 1)
+
+
+def test_last_activity_assignment_excludes_customers_already_churned():
+    # last activity 2024-09-20, never returns: under "last_activity" they churned in September,
+    # so they are not in October's risk set; under "inactivity_reached" they churn in November
+    e = ev([(1, "2024-09-01"), (1, "2024-09-20")])
+    assert (compute(e, dict(BASE, churn_date="last_activity"))["denominator"]) == 0
+    out = compute(e, BASE)
+    assert (out["numerator"], out["denominator"]) == (0, 1)
+    # last activity in October, never returns: October churner under "last_activity"
+    e2 = ev([(1, "2024-09-25"), (1, "2024-10-10")])
+    out2 = compute(e2, dict(BASE, churn_date="last_activity"))
+    assert (out2["numerator"], out2["denominator"]) == (1, 1)
