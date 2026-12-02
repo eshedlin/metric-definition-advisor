@@ -52,7 +52,7 @@ Establish:
 - Quick answer or planning mode: state the assumptions, give the answer, and append the questions at the end.
 - If the answer never comes (or the session is unattended), proceed with the stated assumptions and show how the recommendation would change under the main alternative purpose.
 
-**Materiality when the user gives none**: prefer an external anchor (the gap between providers or groups being compared, a target, the usual year-on-year change). Only as a last resort use the baseline CI half-width, label it in the output as a precision-based fallback, and also report each fork's relative change (Δ rel), because with very large data the half-width approaches zero and every fork would look material.
+**Materiality when the user gives none**: prefer an external anchor (the gap between providers or groups being compared, a target, the usual year-on-year change). Only as a last resort use the baseline CI half-width, label it in the output as a precision-based fallback, and also report each fork's relative change (Δ rel; not for contrasts or near-zero baselines), because with very large data the half-width approaches zero and every fork would look material.
 
 **Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Then quantify the contrast itself, not only the overall estimate: have `compute` return the group difference, ratio, trend slope or a rank statistic as `value` (see `references/sensitivity-pattern.md` §7) and apply materiality to that.
 

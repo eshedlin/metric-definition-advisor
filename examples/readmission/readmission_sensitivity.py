@@ -125,29 +125,47 @@ def clean(df):
 
 
 def build_episodes(df, chain, gap_days, has_status):
-    """Merge overlapping/nested stays always; merge transfers only if chain."""
+    """Merge overlapping/nested stays always; merge transfers only if chain.
+
+    The status of an episode (transfer, AMA) is taken from the stay that sets the
+    episode's discharge date (the latest discharge), not from the last admission.
+    """
     d = df.sort_values(["pid", "adm", "dis"], kind="stable").reset_index(drop=True)
     g = d.groupby("pid", sort=False)
-    prev_max_dis = d.assign(cm=g["dis"].cummax()).groupby("pid", sort=False)["cm"].shift()
+    cm = g["dis"].cummax()
+    prev_max_dis = cm.groupby(d["pid"], sort=False).shift()
     same_pid = d["pid"].eq(d["pid"].shift())
     overlap = same_pid & (d["adm"] < prev_max_dis)
     link = overlap
     if chain:
+        # transfer flag of the stay currently holding the latest discharge
+        holder = prev_max_dis.isna() | (d["dis"] >= prev_max_dis)
+        holder_transfer = (d["transfer"].where(holder).astype("boolean")
+                           .groupby(d["pid"], sort=False).ffill())
+        prev_holder_transfer = (holder_transfer.groupby(d["pid"], sort=False).shift()
+                                .fillna(False).astype(bool))
         gap = (d["adm"] - prev_max_dis).dt.days
-        prev_transfer = g["transfer"].shift().astype("boolean").fillna(False).astype(bool)
         t_link = same_pid & gap.notna() & (gap >= 0) & (gap <= gap_days)
         if has_status:
-            t_link &= prev_transfer
+            t_link &= prev_holder_transfer
         link = link | t_link
     d["ep"] = (~link).cumsum()
-    agg = dict(pid=("pid", "first"), adm=("adm", "min"), dis=("dis", "max"), died=("died", "any"),
-               transfer=("transfer", "last"), ama=("ama", "last"), planned_first=("planned", "first"))
+    by_adm = d.groupby("ep", sort=False)
+    out = by_adm.agg(pid=("pid", "first"), adm=("adm", "min"), dis=("dis", "max"),
+                     died=("died", "any"), planned_first=("planned", "first"))
+    last_dis = d.sort_values(["ep", "dis", "adm"], kind="stable").groupby("ep", sort=False)
+    out["transfer"] = last_dis["transfer"].last()
+    out["ama"] = last_dis["ama"].last()
     if "dod" in d:
-        agg["dod"] = ("dod", "first")
-    return d.groupby("ep", sort=False).agg(**agg).reset_index(drop=True)
+        out["dod"] = by_adm["dod"].first()
+    return out.reset_index(drop=True)
+
+
+DEFAULTS = {k: v["options"][0] for k, v in FORKS.items()}
 
 
 def compute(df, cfg, window, data_end, gap_days, has_status):
+    cfg = {**DEFAULTS, **cfg}   # forks not offered (missing columns) fall back to their defaults
     e = build_episodes(df, cfg["chain_transfers"], gap_days, has_status)
     e = e.sort_values(["pid", "adm"], kind="stable").reset_index(drop=True)
     inclusive = cfg["boundary"] == "le"
@@ -193,7 +211,8 @@ def compute(df, cfg, window, data_end, gap_days, has_status):
             if cfg["exclude_ama"] and ama[i]:
                 excl["ama"] += 1
                 continue
-            if cfg["censor_end"] and (anchor_of(i) + np.timedelta64(window, "D")) > end:
+            last_day = window if inclusive else window - 1   # last day inside the window
+            if cfg["censor_end"] and (anchor_of(i) + np.timedelta64(last_day, "D")) > end:
                 excl["censored"] += 1
                 continue
             hit = False
@@ -204,7 +223,8 @@ def compute(df, cfg, window, data_end, gap_days, has_status):
                     hit = True
                     break
             if (not hit and cfg["post_discharge_death"] == "exclude" and dod is not None
-                    and not np.isnat(dod[i]) and within(int((dod[i] - anchor_of(i)).astype(int)))):
+                    and not died[i] and not np.isnat(dod[i]) and dod[i] > dis[i]
+                    and within(int((dod[i] - anchor_of(i)).astype(int)))):
                 excl["post_discharge_death"] += 1
                 continue
             is_index[i] = True
@@ -257,12 +277,22 @@ def main(argv=None):
     if df.empty:
         sys.exit("No valid stays after cleaning.")
     has_status = args.status_col is not None
-    data_end = args.data_end or str(df["dis"].max().date())
+    if args.data_end:
+        try:
+            data_end = pd.to_datetime(args.data_end, dayfirst=args.dayfirst)
+        except (ValueError, TypeError):
+            sys.exit(f"Cannot parse --data-end '{args.data_end}'")
+    else:
+        data_end = df["dis"].max()
+    data_end = str(pd.Timestamp(data_end).date())
 
-    unavailable = {}
+    unavailable, fixed = {}, {}
     if not has_status:
         unavailable["exclude_inhosp_death"] = "no status column"
         unavailable["exclude_ama"] = "no status column"
+        unavailable["chain_transfers"] = ("no status column: transfers cannot be told apart from early "
+                                          "readmissions, so only overlapping stays are merged")
+        fixed["chain_transfers"] = False
     if not args.planned_col:
         unavailable["readmit_type"] = "no planned column"
     if not args.death_col:
@@ -287,7 +317,7 @@ def main(argv=None):
             sys.exit(f"Unknown or unavailable grid fork '{g}'. Choose from {list(forks)}")
 
     def c(d, cfg):
-        return compute(d, cfg, args.window, data_end, args.transfer_gap_days, has_status)
+        return compute(d, {**fixed, **cfg}, args.window, data_end, args.transfer_gap_days, has_status)
 
     try:
         res = run_forks(df, c, forks, baseline=baseline, grid=args.grid or None, kind="proportion",

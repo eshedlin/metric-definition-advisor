@@ -282,3 +282,35 @@ def test_statistic_kind_bootstrap_only():
     assert math.isnan(res.iloc[0].ci_low)
     res_b = run_forks(df, c, forks, kind="statistic", bootstrap=30, resample=row_resampler(), seed=0)
     assert res_b.iloc[0].ci_low <= res_b.iloc[0].ci_high
+
+
+def test_materiality_flag_survives_float_error():
+    forks = {"f": {"options": [10, 11], "description": ""}}
+    res = run_forks(None, lambda d, cfg: {"numerator": cfg["f"], "denominator": 100}, forks)
+    assert "f = 11 ⚠?" in to_markdown(res, forks, "t", materiality=0.01)
+
+
+def test_statistic_kind_has_no_relative_change():
+    res = run_forks(None, lambda d, cfg: {"value": 0.01 * cfg["f"]},
+                    {"f": {"options": [1, -5], "description": ""}}, kind="statistic")
+    assert math.isnan(res.iloc[1].delta_rel)
+
+
+def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"pid": np.arange(600), "hosp": np.repeat(list("ABCDEF"), 100),
+                       "y": rng.random(600) < np.repeat([.1, .15, .2, .25, .3, .35], 100),
+                       "w": rng.random(600) < .5})
+    forks = {"drop_w": {"options": [False, True], "description": ""}}
+    base_cfg = {"drop_w": False}
+
+    def rates(d, cfg):
+        x = d[~d.w] if cfg["drop_w"] else d
+        return x.groupby("hosp").y.mean()
+
+    def c(d, cfg):
+        return {"value": float(rates(d, cfg).rank().corr(rates(d, base_cfg).rank()))}
+
+    res = run_forks(df, c, forks, kind="statistic", bootstrap=40, resample=cluster_resampler("pid"), seed=1)
+    assert res.iloc[0].estimate == 1.0
+    assert res.iloc[0].ci_low == 1.0 and res.iloc[0].ci_high == 1.0   # baseline vs itself, every replicate

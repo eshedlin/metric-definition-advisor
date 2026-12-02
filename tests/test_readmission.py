@@ -112,3 +112,75 @@ def test_cli_validation(tmp_path, extra, msg):
     f.write_text("patient_id,admit_date,discharge_date\n1,2024-01-01,2024-01-03\n1,2024-01-10,2024-01-12\n")
     r = cli(str(f), *extra)
     assert r.returncode != 0 and msg in r.stderr
+
+
+# ---- round-1 code review reproductions -------------------------------------------------
+
+def test_nested_stay_does_not_break_transfer_chain_or_status():
+    d = frame([(1, "2024-01-01", "2024-01-10", "transfer", 0, None),
+               (1, "2024-01-03", "2024-01-05", "home", 0, None),
+               (1, "2024-01-10", "2024-01-15", "home", 0, None)])
+    assert run(d) == (0, 1)                     # one episode: nested stay + chained transfer
+    ama = frame([(1, "2024-01-01", "2024-01-10", "home", 0, None),
+                 (1, "2024-01-03", "2024-01-05", "ama", 0, None)])
+    assert run(ama, exclude_ama=True) == (0, 1)  # episode discharged home, not AMA
+
+
+def test_inhospital_death_not_counted_as_post_discharge_death():
+    d = frame([(1, "2024-01-01", "2024-01-05", "died", 0, "2024-01-05"),
+               (2, "2024-01-01", "2024-01-05", "home", 0, None)])
+    out = compute(d, dict(BASE, exclude_inhosp_death=False, post_discharge_death="exclude"),
+                  30, "2024-12-31", 1, True)
+    assert (out["denominator"], out["excl_post_discharge_death"]) == (2, 0)
+
+
+def test_censoring_respects_lt_boundary():
+    # discharge 2024-12-02; data end 2024-12-31 is day 29 = last day of a "< 30" window
+    d = frame([(1, "2024-11-30", "2024-12-02", "home", 0, None)])
+    assert run(d, boundary="lt") == (0, 1)
+    assert run(d) == (0, 0)                      # "<= 30" needs day 30 = 2025-01-01
+
+
+def test_compute_tolerates_missing_forks():
+    out = compute(toy(), {"boundary": "le"}, 30, "2024-12-31", 1, True)
+    assert (out["numerator"], out["denominator"]) == (2, 6)
+
+
+MIN_CSV = ("patient_id,admit_date,discharge_date,discharge_status,planned,death_date\n"
+           "1,2024-01-01,2024-01-05,home,0,\n1,2024-01-06,2024-01-08,home,1,\n"
+           "2,2024-02-01,2024-02-03,died,0,2024-02-03\n3,2024-03-01,2024-03-02,home,0,2024-03-20\n"
+           "4,2024-06-01,2024-06-03,home,0,\n")
+
+
+@pytest.mark.parametrize("opts", [
+    [],
+    ["--status-col", "discharge_status"],
+    ["--planned-col", "planned"],
+    ["--death-col", "death_date"],
+    ["--status-col", "discharge_status", "--death-col", "death_date"],
+    ["--planned-col", "planned", "--death-col", "death_date"],
+])
+def test_cli_runs_with_any_subset_of_optional_columns(tmp_path, opts):
+    f = tmp_path / "a.csv"
+    f.write_text(MIN_CSV)
+    r = cli(str(f), "--data-end", "2024-12-31", *opts)
+    assert r.returncode == 0, r.stderr
+    assert "BASELINE" in r.stdout
+
+
+def test_cli_without_status_does_not_chain_next_day_returns(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text(MIN_CSV)
+    r = cli(str(f), "--data-end", "2024-12-31")
+    base = next(l for l in r.stdout.splitlines() if l.startswith("| BASELINE"))
+    assert base.split("|")[4].strip() == "1"      # patient 1's day-1 return is a readmission
+    assert "chain_transfers: no status column" in r.stdout
+
+
+def test_cli_data_end_dayfirst_and_bad_value(tmp_path):
+    f = tmp_path / "a.csv"
+    f.write_text(MIN_CSV)
+    r = cli(str(f), "--data-end", "31/12/2024", "--dayfirst")
+    assert r.returncode == 0 and "Data end used for censoring: 2024-12-31" in r.stdout
+    bad = cli(str(f), "--data-end", "garbage")
+    assert bad.returncode != 0 and "Cannot parse --data-end" in bad.stderr

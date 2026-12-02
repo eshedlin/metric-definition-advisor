@@ -58,8 +58,10 @@ DAY = np.timedelta64(1, "D")
 def compute(ev, cfg):
     """Monthly churn for October 2024.
 
-    Denominator: customers active at the start of the month (last activity before Oct 1
-    less than T days earlier, so not yet churned), plus new customers if include_new.
+    A customer churns when a gap after an activity exceeds T days; the churn date under
+    "inactivity_reached" is last activity + T. Denominator: customers whose last activity
+    before Oct 1 is at most T days earlier (not yet churned before the month), plus new
+    customers if include_new.
     Numerator: those whose first churn point (last activity followed by a gap > T, or by
     the data end) has its churn date inside October.
     """
@@ -74,8 +76,8 @@ def compute(ev, cfg):
         d = np.unique(dates[a:b])
         k0 = np.searchsorted(d, m0)            # first activity on/after Oct 1
         if k0 > 0:                             # existing customer
-            if (m0 - d[k0 - 1]) / DAY >= T:
-                continue                       # already churned before the month
+            if (m0 - d[k0 - 1]) / DAY > T:
+                continue                       # churn date (last + T) fell before the month
             k = k0 - 1
         elif k0 < len(d) and d[k0] < m1 and cfg["include_new"]:
             k = k0                             # new this month

@@ -295,7 +295,10 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         _add_note(res, ~comparable, "unit differs from baseline: not compared")
 
     res["delta_abs"] = (res["estimate"] - b).where(comparable)
-    res["delta_rel"] = (res["estimate"] / b - 1).where(comparable) if b else math.nan
+    if kind == "statistic" or not b:
+        res["delta_rel"] = math.nan   # not meaningful for contrasts or a zero baseline
+    else:
+        res["delta_rel"] = (res["estimate"] / b - 1).where(comparable)
     for c in ("numerator", "denominator"):
         if c in res:
             res[f"delta_{c}"] = (res[c] - base_row[c]).where(comparable)
@@ -395,7 +398,7 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     for _, r in res.iterrows():
         flag = ""
         if materiality is not None and r.scenario != "BASELINE" and not _isnan(r.delta_abs) \
-                and abs(r.delta_abs) >= materiality:
+                and abs(r.delta_abs) >= materiality - 1e-12 * max(1.0, abs(materiality)):
             certain = has_dci and not _isnan(r.delta_ci_low) and (r.delta_ci_low > 0 or r.delta_ci_high < 0)
             flag = " ⚠" if certain else " ⚠?"
         ci = "" if _isnan(r.ci_low) else f"{_fmt(r.ci_low, kind, rate_scale)} to {_fmt(r.ci_high, kind, rate_scale)}"

@@ -41,7 +41,7 @@ print(to_markdown(res, FORKS, "Incidence 2024", rate_scale=1000, rate_unit="per 
 print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 ```
 - `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it.
-- `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd). For medians or percentiles return them as `value` and rely on the bootstrap.
+- `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd), `statistic` (any other scalar returned as `value`: median, percentile, Kaplan-Meier survival, cumulative incidence, a contrast or rank statistic; CI only via bootstrap).
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
 - `materiality`: the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). `⚠` = change at least that large with a paired bootstrap CI excluding 0; `⚠?` = large point change but uncertain or not assessed.
 - Always bootstrap: `cluster_resampler(id)` for clustered data, `row_resampler()` for independent rows. Without it, deltas have no CI and every material flag is `⚠?`.
@@ -64,16 +64,22 @@ Fill the same fork table with expected direction and the formula from framework 
 If the metric exists to compare providers, regions, groups or years, the overall estimate is the wrong quantity to stress-test: a fork that shifts every unit equally does not change the comparison, and a fork that acts differently across units can reverse a ranking with almost no change in the overall rate. Make the contrast the output:
 
 ```python
-def compute(data, cfg):
-    rates = per_unit_rates(data, cfg)                 # e.g. a Series indexed by hospital
-    return {"value": float(rates["A"] - rates["B"])}  # a difference, ratio or slope
+BASE_CFG = {k: f["options"][0] for k, f in FORKS.items()}
 
-def compute_ranking(data, cfg):                       # stability of a league table
-    rates = per_unit_rates(data, cfg)
-    rho = rates.rank().corr(BASELINE_RATES.rank())    # Spearman vs the baseline ranking
-    return {"value": float(rho)}
+def compute(data, cfg):                                # contrast between two named units
+    rates = per_unit_rates(data, cfg)                  # Series indexed by hospital name
+    return {"value": float(rates["A"] - rates["B"])}   # or a ratio, or a trend slope
 
-res = run_forks(data, compute, FORKS, kind="statistic", bootstrap=500,
+def compute_ranking(data, cfg):                        # stability of a league table
+    base = per_unit_rates(data, BASE_CFG)              # baseline ranking on THE SAME data/replicate
+    alt = per_unit_rates(data, cfg)
+    return {"value": float(alt.rank().corr(base.rank()))}   # Spearman vs baseline ranking
+
+res = run_forks(data, compute_ranking, FORKS, kind="statistic", bootstrap=500,
                 resample=cluster_resampler("patient_id"), seed=1)
 ```
-Useful contrast statistics: difference or ratio between two groups; trend slope; Spearman correlation with the baseline ranking; number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision). Compute `BASELINE_RATES` once under the baseline definition before calling `run_forks`.
+Rules:
+- **Never resample by the units being compared.** `cluster_resampler` gives each drawn cluster a new id, so resampling hospitals would destroy the hospital labels the contrast depends on. Resample the units nested inside them (patients, or rows); the hospital column is carried along unchanged.
+- Compute the baseline inside `compute` on the same data, as above, rather than against a fixed full-data global: each replicate then compares like with like.
+- Useful contrast statistics: difference or ratio between two groups; trend slope; Spearman correlation with the baseline ranking (baseline = 1 by construction); number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision).
+- Relative change (Δ rel) is not meaningful for contrasts that can be near zero or change sign; the engine leaves it blank for `kind="statistic"`.
