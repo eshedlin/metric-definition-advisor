@@ -941,10 +941,16 @@ def ranked_decisions(res: pd.DataFrame, forks: dict, materiality: float | None) 
     return o.sort_values(["_g", "_a"], ascending=[True, False]).drop(columns=["_g", "_a"]).reset_index(drop=True)
 
 
-def _num(x, scale, pct):
+def _num(x, scale, pct, ref=None):
+    """An estimate in the metric's unit. Non-percentages get three significant digits of ref
+    (the estimate), so an estimate and its CI bounds share the same decimals."""
     if _isnan(x):
         return ""
-    return f"{100 * x:.1f}%" if pct else f"{x * scale:.3g}"
+    if pct:
+        return f"{100 * x:.1f}%"
+    r = abs((x if ref is None or _isnan(ref) else ref) * scale)
+    nd = max(0, 2 - int(math.floor(math.log10(r)))) if r else 2
+    return f"{x * scale:,.{nd}f}"
 
 
 def _dnum(x, scale, pct, nd=None):
@@ -1058,10 +1064,10 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
     def same_unit(u):
         return u is None or base_unit is None or _isnan(base_unit) or u == base_unit
 
-    def ci_txt(lo, hi):
+    def ci_txt(lo, hi, e=None):
         if few or _isnan(lo):
             return ""
-        return f"; {ci_lab}: {_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)}"
+        return f"; {ci_lab}: {_num(lo, scale, pct, e)} {T['to']} {_num(hi, scale, pct, e)}"
 
     L = [f"# {title}", "", f"## {T['bottom']}", ""]
     rec_vals = []
@@ -1077,7 +1083,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 ci = "" if few or _isnan(lo) else f"; {ci_lab}: {_plain(lo, _pct_unit(u), e)} {T['to']} {_plain(hi, _pct_unit(u), e)}"
                 val = f"{_other_unit(e, u)}{ci} ({T['diff_q']})"
             else:
-                val = f"{_num(e, scale, pct)}{sfx}{ci_txt(lo, hi)}"
+                val = f"{_num(e, scale, pct)}{sfx}{ci_txt(lo, hi, e)}"
                 rec_vals.append(e)
             if info.get("note") and not _isnan(e):
                 val += f" ({info['note']})"
@@ -1093,7 +1099,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         low = [_question(forks, f) for f in forks if str(_rec_meta(forks, f, k)[1]).strip().lower() in ("low", "נמוכה")]
         if low:
             L.append(f"  - {T['low_cert']}: " + "; ".join(low))
-    L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high)}")
+    L.append(f"- **{T['reference']}**: {_num(base.estimate, scale, pct)}{sfx}{ci_txt(base.ci_low, base.ci_high, base.estimate)}")
     nc = rk[rk.group == "not_compared"]
     for f in dict.fromkeys(nc.fork):
         recs = {_recommend(forks, f, k)[0] for k in purposes} - {None}
@@ -1443,7 +1449,7 @@ def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0,
                          + (f" ← {'; '.join(_hl_marks(tree, n, forks, T, recommended, scale, pct))}"
                             if _hl_marks(tree, n, forks, T, recommended, scale, pct) else ""))
                 return
-            ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_num(lo, scale, pct)} {T['to']} {_num(hi, scale, pct)})"
+            ci = "" if _isnan(lo) or tree.get("few_clusters") else f" ({_num(lo, scale, pct, e)} {T['to']} {_num(hi, scale, pct, e)})"
             other = ""
             marks = _hl_marks(tree, n, forks, T, recommended, scale, pct)
             if _matches(n, base):
