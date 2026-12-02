@@ -62,7 +62,7 @@ def compute(data, cfg):
     return {"numerator": k, "denominator": n}
 
 res = run_forks(data, compute, FORKS, kind="proportion", bootstrap=500, resample=row_resampler(), seed=1)
-print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))   # ⚠ only if the paired CI excludes 0
+print(to_markdown(res, FORKS, "Monthly churn", materiality=0.01))   # classes: material / negligible / indeterminate
 print(rank_markdown(res))
 ```
 

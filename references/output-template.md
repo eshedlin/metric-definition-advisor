@@ -27,10 +27,12 @@ then forks ranked by size. State the CI method.
 Aggregate mode: the §3 formula with the real counts, arithmetic shown.
 Planning mode: expected direction + the formula that determines magnitude.
 
-## 5. Decision-relevant forks
-Forks whose change is ≥ materiality AND whose paired CI excludes zero.
-Separately: material point change but CI includes zero (uncertain).
-For each: what decision, ranking or trend would change.
+## 5. Materiality classification
+Using the paired CI of each change and the materiality m:
+- Material: CI entirely beyond ±m. Say what decision, ranking or trend would change.
+- Indeterminate: CI overlaps ±m. Say what would resolve it (more data, validation).
+- Negligible: CI entirely within ±m. Can be settled by convention.
+State B; classes near a boundary can flip with bootstrap noise.
 
 ## 6. What sensitivity does and does not show
 Which options are known to be closer to the truth (validation evidence, design logic)

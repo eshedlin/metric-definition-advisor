@@ -8,7 +8,7 @@ python readmission_sensitivity.py adm.csv --status-col discharge_status --planne
     --grid chain_transfers readmit_type --bootstrap 100 --materiality 1
 ```
 
-On the synthetic data (100-replicate cluster bootstrap by patient, paired 95% CIs) the largest forks were transfer handling (+5.1 pp, +4.7 to +5.5, when transfers count as readmissions) and the time anchor (−3.3 pp, −3.6 to −3.0, from admission instead of discharge). The patient-level rate (27.4%, any readmission in the period) is a different quantity, so the engine reports it without a delta. Excluding post-discharge deaths moved the rate exactly as framework §3.2 predicts (unrounded baseline 2240/11662 divided by (1 - 160/11662) = 2240/11502 = 19.47%).
+On the synthetic data (100-replicate cluster bootstrap by patient, paired 95% CIs, materiality m = 1 pp) four forks were material: transfer handling (+5.1 pp, +4.7 to +5.5, when transfers count as readmissions), the time anchor (−3.3 pp, −3.6 to −3.0, from admission instead of discharge), unplanned-only readmissions (−1.5 pp, −1.8 to −1.3) and not letting readmissions serve as new index admissions (−1.5 pp, −1.9 to −1.2). The other forks were negligible at this m. B = 100 is enough to illustrate; use ≥ 1000 for reported classes. The patient-level rate (27.4%, any readmission in the period) is a different quantity, so the engine reports it without a delta. Excluding post-discharge deaths moved the rate exactly as framework §3.2 predicts (unrounded baseline 2240/11662 divided by (1 - 160/11662) = 2240/11502 = 19.47%).
 
 ## Estimands (choose first)
 

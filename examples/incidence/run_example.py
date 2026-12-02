@@ -93,7 +93,13 @@ def compute(data, cfg):
         pairs = in_year[["pid", "date"]].merge(d[["pid", "date"]].rename(columns={"date": "nxt"}), on="pid")
         ok = pairs[(pairs.nxt > pairs.date) & (pairs.nxt <= pairs.date + win)]
         first = ok.groupby("pid").date.min()
+        # unconfirmed people whose coverage ended before the window closed: status unknown
+        unconf = in_year[~in_year.pid.isin(first.index)].groupby("pid").date.min()
+        cov_end = people.set_index("pid").cov_end
+        cut = int((cov_end.reindex(unconf.index) < unconf + win).sum())
     else:
+        cut = 0
+    if not cfg["case_def"].startswith("2dx"):
         first = in_year.groupby("pid").date.min()
     p["prevalent"] = p.pid.isin(prior)
     if cfg["prevalent_in_den"] == "exclude":
@@ -110,7 +116,8 @@ def compute(data, cfg):
         mid = pd.Timestamp("2024-07-01")
         den = float(((p.cov_start <= mid) & (p.cov_end >= mid)).sum())
         unit = "per person-year"  # mid-year population x 1 year approximates person-years
-    return {"numerator": cases, "denominator": den, "unit": unit, "prevalent_found": len(prior)}
+    return {"numerator": cases, "denominator": den, "unit": unit, "prevalent_found": len(prior),
+            "unconfirmed_cut_by_coverage_end": cut}
 
 
 def main():

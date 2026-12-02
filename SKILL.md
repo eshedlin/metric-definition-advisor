@@ -78,7 +78,7 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 - Write one `compute(data, cfg)` and a `FORKS` dict. `run_forks` returns a DataFrame (baseline, one fork at a time, optional small grid); `to_markdown` and `rank_markdown` render it.
 - Map the user's column names inside `compute`; never rename or modify their file.
 - Pre-specify the baseline (the definition you would recommend before seeing results).
-- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Cost is B × scenarios × one `compute` run: start with B = 200 (≥ 500 for final figures), explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and always state the B used.
+- Always run a bootstrap so each delta has a paired CI: `cluster_resampler(id)` when the data have several rows per unit of inference (events or fills per person, people per site), `row_resampler()` when each row is an independent unit. Cost is B × scenarios × one `compute` run: start with B = 200 for exploration and use B ≥ 1000 for reported figures and materiality classes (classes near a boundary can flip with bootstrap noise), explore on a random subsample of clusters if needed, fall back to aggregate mode if even that is too slow, and always state the B used.
 - Raise `NotEvaluable` for configurations that cannot be computed validly; return `"unit"` in **every** scenario when any option changes the metric's unit.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
 
@@ -95,7 +95,7 @@ For every fork give the chosen option with:
 3. **Convention and evidence**: what established measures do, and any validation evidence (PPV, sensitivity against a gold standard), with full APA references. Cite only sources you have verified. If search is unavailable, give the logic and mathematics, and list the references to verify instead of citing from memory.
 4. **Basis and certainty**: whether the choice rests on the data shown, on external evidence, or on an assumption, and a certainty grade (high / moderate / low).
 
-Then state the **limits of inference** and which forks remain decision-relevant (change ≥ materiality **and** paired CI excluding zero).
+Then state the **limits of inference** and classify every fork by where the paired CI of its change sits relative to the materiality m: **material** (CI entirely beyond ±m), **negligible** (CI entirely within ±m), or **indeterminate** (CI overlaps ±m; more data or a better design is needed). A CI that merely excludes zero is not enough to call a fork material, and a point change below m with a wide CI is indeterminate, not negligible.
 
 ### Step 6. QA before returning
 - Facts: every attributed convention checked against its source.

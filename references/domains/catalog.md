@@ -67,7 +67,7 @@ Persistence is the duration from initiation to discontinuation of therapy; compl
 - **Age bands** [11]: coarse bands leave residual confounding.
 
 ### Vaccination / coverage of a population
-- **Denominator source** [2,10]: registry vs census population (registries often exceed 100% or undercount movers).
+- **Denominator source** [2,10]: registry vs census or projected population. Registries tend to over-count the denominator (people who moved away are not removed), which understates coverage; coverage above 100% usually comes from census or projection denominators that undercount, or from numerator and denominator drawn from different sources.
 - **Age at assessment** [4,5]: coverage by age X vs at a calendar date; dose timing windows and minimum intervals.
 - **Valid doses** [3]: count doses given too early or not.
 

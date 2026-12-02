@@ -6,7 +6,7 @@ import pytest
 
 from collections import namedtuple
 
-from fork_engine import (NotEvaluable, cluster_resampler, poisson_count_ci, poisson_rate_ci, rank_forks,
+from fork_engine import (NotEvaluable, classify, cluster_resampler, poisson_count_ci, poisson_rate_ci, rank_forks,
                          rank_markdown, row_resampler, run_forks, to_markdown, wilson_ci)
 
 
@@ -238,10 +238,10 @@ def test_materiality_flags_use_uncertainty():
     df = TOY
     forks = {"drop_sub": FORKS["drop_sub"]}
     no_boot = to_markdown(run_forks(df, toy_compute, forks), forks, "t", materiality=0.001)
-    assert "⚠?" in no_boot
+    assert "[point >= m, uncertainty not assessed]" in no_boot
     boot = to_markdown(run_forks(df, toy_compute, forks, bootstrap=50, resample=row_resampler(), seed=2),
                        forks, "t", materiality=0.001)
-    assert "| drop_sub = True ⚠ |" in boot   # deterministic +2.2 pp shift: CI excludes 0
+    assert "| drop_sub = True [material] |" in boot   # deterministic +2.2 pp shift
 
 
 def test_mean_kind_grid_baseline_override_and_rank_markdown():
@@ -287,7 +287,7 @@ def test_statistic_kind_bootstrap_only():
 def test_materiality_flag_survives_float_error():
     forks = {"f": {"options": [10, 11], "description": ""}}
     res = run_forks(None, lambda d, cfg: {"numerator": cfg["f"], "denominator": 100}, forks)
-    assert "f = 11 ⚠?" in to_markdown(res, forks, "t", materiality=0.01)
+    assert "f = 11 [point >= m, uncertainty not assessed]" in to_markdown(res, forks, "t", materiality=0.01)
 
 
 def test_statistic_kind_has_no_relative_change():
@@ -314,3 +314,21 @@ def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
     res = run_forks(df, c, forks, kind="statistic", bootstrap=40, resample=cluster_resampler("pid"), seed=1)
     assert res.iloc[0].estimate == 1.0
     assert res.iloc[0].ci_low == 1.0 and res.iloc[0].ci_high == 1.0   # baseline vs itself, every replicate
+
+
+@pytest.mark.parametrize("d, lo, hi, cls", [
+    (-1.48, -2.54, -0.17, "indeterminate"),   # reviewer example: CI compatible with a 0.17 change
+    (0.9, 0.2, 1.8, "indeterminate"),         # point below m, CI reaching past m: not dropped
+    (2.0, 1.2, 2.8, "material"),
+    (-2.0, -2.8, -1.0, "material"),
+    (0.1, -0.5, 0.7, "negligible"),
+    (0.0, -1.0, 0.5, "indeterminate"),        # touching -m is not inside
+])
+def test_classify_by_ci_relative_to_materiality(d, lo, hi, cls):
+    assert classify(d, lo, hi, 1.0) == cls
+
+
+def test_non_integer_rate_numerator_gets_no_poisson_ci():
+    res = run_forks(None, lambda d, cfg: {"numerator": 0.4 * cfg["f"], "denominator": 100},
+                    {"f": {"options": [1, 2], "description": ""}}, kind="rate")
+    assert math.isnan(res.iloc[0].ci_low) and "non-integer" in res.iloc[0].note

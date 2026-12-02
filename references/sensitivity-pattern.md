@@ -43,12 +43,12 @@ print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 - `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it.
 - `kind`: `proportion` (Wilson CI), `rate` (events / person-time, exact Poisson CI), `ratio` (ratio of totals such as revenue per user: CI only via bootstrap), `mean` (normal CI from n and sd), `statistic` (any other scalar returned as `value`: median, percentile, Kaplan-Meier survival, cumulative incidence, a contrast or rank statistic; CI only via bootstrap).
 - **OFAT** (one fork at a time) shows each fork's own effect. Add a **grid** only for 2–4 forks you expect to interact (e.g. washout × case definition), since grids grow multiplicatively.
-- `materiality`: the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). `⚠` = change at least that large with a paired bootstrap CI excluding 0; `⚠?` = large point change but uncertain or not assessed.
-- Always bootstrap: `cluster_resampler(id)` for clustered data, `row_resampler()` for independent rows. Without it, deltas have no CI and every material flag is `⚠?`.
+- `materiality` (m): the change that would matter for the decision (a between-provider difference, a target gap, the year-on-year change). With a bootstrap, each scenario is classified by its paired CI: `[material]` (CI entirely beyond ±m), `[negligible]` (CI entirely within ±m), `[indeterminate]` (CI overlaps ±m). Without a bootstrap only point changes ≥ m are marked, as uncertain.
+- Always bootstrap: `cluster_resampler(id)` for clustered data, `row_resampler()` for independent rows. Without it, deltas have no CI and no scenario can be classified. Use B ≥ 1000 for reported classes.
 
 ## 5. Interpret
 - Report numerator and denominator changes, not only the rate.
-- A fork **matters** when its change is large relative to the CI and to the differences the metric must detect (framework §3.7).
+- A fork **matters** when the paired CI of its change lies beyond the materiality threshold, not merely away from zero (framework §3.7).
 - Check direction against the prediction from framework §3. A result in the "wrong" direction is either a bug or a real feature of the data; find out which before reporting.
 - If units are clustered (several events per person, people per site), the analytic CIs are too narrow. Use the cluster bootstrap:
   ```python

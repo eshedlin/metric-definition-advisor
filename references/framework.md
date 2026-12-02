@@ -89,7 +89,7 @@ Shifting the start from day 0 to day 1 moves both ends of the window, and if the
 - Comparative danger: a provider with higher mortality looks *better* on an outcome that death prevents. Always report the competing event alongside.
 
 ### 3.7 Rule of thumb for "does this fork matter?"
-A fork matters when `|Δr|` is large relative to (a) the CI of r, or (b) the differences the metric is meant to detect (between providers, years, groups). Report both comparisons.
+Fix the materiality m first (the smallest change that would alter a decision, ranking or trend). Then look at the paired CI of the change: entirely beyond ±m = material; entirely within ±m = negligible; overlapping ±m = indeterminate. A CI that excludes zero but reaches inside ±m does not establish materiality.
 
 ## 4. Data checks before evaluating forks
 

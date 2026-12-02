@@ -111,8 +111,14 @@ def poisson_count_ci(k: int, level: float = 0.95):
 
 
 def poisson_rate_ci(k: float, t: float, level: float = 0.95):
-    """CI for events / person-time: exact Poisson limits for the count divided by t."""
+    """CI for events / person-time: exact Poisson limits for the count divided by t.
+
+    Requires an integer count. Weighted or expected counts are not Poisson: the CI is
+    returned as NaN and run_forks notes it (use the bootstrap).
+    """
     if not t:
+        return (math.nan, math.nan)
+    if abs(k - round(k)) > 1e-9:
         return (math.nan, math.nan)
     lo, hi = poisson_count_ci(int(round(k)), level)
     return (lo / t, hi / t)
@@ -271,12 +277,14 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         est = _estimate(out, kind)
         lo, hi = _analytic_ci(out, kind, level)
         row.update(estimate=est, ci_low=lo, ci_high=hi)
+        if kind in ("proportion", "rate") and abs(out["numerator"] - round(out["numerator"])) > 1e-9:
+            row["note"] = "non-integer numerator: analytic CI not valid, use bootstrap"
         row.update(out)
         rows.append(row)
     res = pd.DataFrame(rows)
 
     base_row = res.iloc[0]
-    if base_row["note"]:
+    if base_row["note"].startswith("not evaluable"):
         raise NotEvaluable(f"baseline definition is not evaluable: {base_row['note']}")
     b = base_row["estimate"]
     if _isnan(b):
@@ -372,13 +380,31 @@ _CORE = {"scenario", "fork", "option", "note", "estimate", "ci_low", "ci_high", 
          "delta_denominator", "delta_ci_low", "delta_ci_high", "boot_valid", "delta_boot_valid"}
 
 
+def classify(delta_abs, ci_low, ci_high, materiality, has_ci=True):
+    """Materiality class of one change; see to_markdown. Returns '' when not applicable."""
+    if materiality is None or _isnan(delta_abs):
+        return ""
+    m = materiality * (1 - 1e-12)      # tolerance for floating-point error
+    if not has_ci or _isnan(ci_low) or _isnan(ci_high):
+        return "point >= m, uncertainty not assessed" if abs(delta_abs) >= m else ""
+    if ci_low >= m or ci_high <= -m:
+        return "material"
+    if ci_low > -m and ci_high < m:
+        return "negligible"
+    return "indeterminate"
+
+
 def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 1.0,
                 rate_unit: str = "", materiality: float | None = None) -> str:
     """Markdown report.
 
-    materiality: smallest |delta_abs| (in estimate units) that matters for the decision.
-      ⚠  = change >= materiality and the paired bootstrap CI of the change excludes 0
-      ⚠? = change >= materiality but the CI includes 0, or uncertainty was not assessed
+    materiality m: smallest |change| (in estimate units) that matters for the decision.
+    With a paired bootstrap CI of the change, each scenario is classified by where the
+    CI sits relative to +-m:
+      [material]       CI entirely beyond m (or beyond -m)
+      [negligible]     CI entirely inside (-m, m)
+      [indeterminate]  CI overlaps the threshold
+    Without a bootstrap only the point change is known: [point >= m, uncertainty not assessed].
     """
     kind = res.attrs.get("kind", "proportion")
     base = res.attrs.get("baseline", {})
@@ -397,10 +423,9 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     L += ["", "## Results", "", head, "|" + "---|" * (head.count("|") - 1)]
     for _, r in res.iterrows():
         flag = ""
-        if materiality is not None and r.scenario != "BASELINE" and not _isnan(r.delta_abs) \
-                and abs(r.delta_abs) >= materiality - 1e-12 * max(1.0, abs(materiality)):
-            certain = has_dci and not _isnan(r.delta_ci_low) and (r.delta_ci_low > 0 or r.delta_ci_high < 0)
-            flag = " ⚠" if certain else " ⚠?"
+        if r.scenario != "BASELINE":
+            cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci)
+            flag = f" [{cls}]" if cls else ""
         ci = "" if _isnan(r.ci_low) else f"{_fmt(r.ci_low, kind, rate_scale)} to {_fmt(r.ci_high, kind, rate_scale)}"
         cells = [f"{r.scenario}{flag}", _fmt(r.estimate, kind, rate_scale), ci]
         if has_nd:
@@ -418,9 +443,11 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
         cells.append(r.note)
         L.append("| " + " | ".join(cells) + " |")
     if materiality is not None:
-        L += ["", f"⚠ = change of at least {dscale * materiality:g}{unit} with a paired CI excluding 0. "
-                  f"⚠? = change of that size, but the CI includes 0 or uncertainty was not assessed "
-                  f"(run with bootstrap)."]
+        L += ["", f"Materiality m = {dscale * materiality:g}{unit}. Classes use the paired CI of the change: "
+                  "[material] CI entirely beyond ±m; [negligible] CI entirely within ±m; "
+                  "[indeterminate] CI overlaps ±m. Without bootstrap only point changes ≥ m are marked. "
+                  "Classifications near a boundary can flip with bootstrap noise: use ≥ 1000 resamples "
+                  "for reported classes."]
     extra = [c for c in res.columns if c not in _CORE]
     if extra:
         L += ["", "## Diagnostics", "", "| Scenario | " + " | ".join(extra) + " |", "|" + "---|" * (len(extra) + 1)]
