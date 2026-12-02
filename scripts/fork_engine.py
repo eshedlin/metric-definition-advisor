@@ -986,19 +986,25 @@ def _dci(d, lo, hi, scale, pct, T, nd=None):
     return out
 
 
-def _near_nd(lo, hi, m, pct):
+def _near_nd(lo, hi, m, pct, scale=1.0, d=None):
     """If a CI bound lies within 10% of the materiality m (the class could flip with more
-    resamples), the decimals needed to tell that bound from m (2 to 4, pp); else None."""
+    resamples), the decimals needed to tell that bound from m in the displayed unit
+    (pp, or scale for other metrics), starting from the usual decimals; else None."""
     if m is None or _isnan(lo) or _isnan(hi):
         return None
     b = min((lo, hi), key=lambda v: abs(abs(v) - m))
     if abs(abs(b) - m) >= 0.1 * m:
         return None
-    f = 100 if pct else 1
-    for nd in (2, 3, 4):
+    f = 100 if pct else scale
+    if pct:
+        start = 2
+    else:                              # the decimals _dci would use, then more if needed
+        big = max(abs(v * f) for v in (lo, hi, d if d is not None and not _isnan(d) else lo))
+        start = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
+    for nd in range(start, start + 4):
         if round(abs(b) * f, nd) != round(m * f, nd):
             return nd
-    return 4
+    return start + 3
 
 
 def _plain(x, pct=False, ref=None):
@@ -1206,8 +1212,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                         d = T["diff_q"]
                     else:
                         lo_, hi_ = (np.nan, np.nan) if few else (r.get("delta_ci_low"), r.get("delta_ci_high"))
-                        nd_n = _near_nd(lo_, hi_, materiality, pct)
-                        d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n if pct else None)
+                        nd_n = _near_nd(lo_, hi_, materiality, pct, scale, r.delta_abs)
+                        d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n)
                         if nd_n is not None:
                             d += f"; {T['near_m']}"
             lab = _olabel(forks, f, opt)
@@ -1278,8 +1284,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 recs = "".join(f" {_olabel(forks, r.fork, _recommend(forks, r.fork, k)[0]) if _recommend(forks, r.fork, k)[0] is not None else ''} |"
                                for k in rec_cols)
                 lo_, hi_ = (np.nan, np.nan) if few else (r.get("delta_ci_low"), r.get("delta_ci_high"))
-                nd_n = _near_nd(lo_, hi_, materiality, pct)
-                d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n if pct else None)
+                nd_n = _near_nd(lo_, hi_, materiality, pct, scale, r.delta_abs)
+                d = _dci(r.delta_abs, lo_, hi_, scale, pct, T, nd=nd_n)
                 if nd_n is not None:
                     d += f"; {T['near_m']}"
                 alt = r.alternative + (f" ({T['approx']})" if forks.get(r.fork, {}).get("status") == "approximated" else "")

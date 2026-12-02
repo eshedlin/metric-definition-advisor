@@ -255,3 +255,10 @@ def test_why_labelled_when_purposes_differ_or_reason_missing():
     r = run_forks(DF, lambda d, c: {"numerator": 100, "denominator": 400 + c["a"]}, forks)
     md = decision_report(r, forks, "T", 0.01, purposes={"p1": "P1", "p2": "P2"})
     assert "P1: Only p1 reason." in md
+
+
+def test_near_threshold_for_a_per_1000_rate():
+    from fork_engine import _TXT, _dci, _near_nd
+    nd = _near_nd(-0.0001, 0.0004998, 0.0005, False, 1000, 0.0002)
+    out = _dci(0.0002, -0.0001, 0.0004998, 1000, False, _TXT["en"], nd=nd)
+    assert "+0.5000" not in out and "+0.4998" in out
