@@ -662,7 +662,7 @@ _TXT = {
         "no_m": "No materiality threshold set: decisions are listed by size but not classified",
         "m_basis": "basis", "m_nobasis": "basis not stated",
         "range_nc": "Range across single alternatives (one decision changed at a time; not classified), including options the rationale rules out",
-        "decided": "decided", "near_m": "near the threshold", "approx": "approximated", "rec_in_card": "each has a recommendation in its card",
+        "decided": "decided", "near_m": "near the threshold", "approx": "approximated", "rec_in_card": "each has a recommendation in its card", "rec_in_card1": "it has a recommendation in its card",
         "rec_arrow": "recommended", "zoom": "zoomed to ±3 × materiality", "not_decided": "not decided (no recommendation recorded); reference used", "rec_all": "recommended for every purpose", "by_purpose": "differs by purpose, see the recommended definitions above",
         "alt_diff": "Alternatives that measure a different quantity, not compared", "others_ref": "other decisions at the reference",
         "certainty": "certainty", "basis_w": "basis", "low_cert": "recommended with low certainty",
@@ -713,7 +713,7 @@ _TXT = {
         "no_m": "לא נקבע סף מהותיות: ההחלטות מסודרות לפי גודל אבל לא מסווגות",
         "m_basis": "בסיס", "m_nobasis": "הבסיס לא צוין",
         "range_nc": "טווח בין חלופות בודדות (החלטה אחת שונתה בכל פעם, בלי סיווג), כולל אפשרויות שהנימוק פוסל",
-        "decided": "הוחלט", "near_m": "קרוב לסף", "approx": "בקירוב", "rec_in_card": "לכל אחת יש המלצה בכרטיס שלה",
+        "decided": "הוחלט", "near_m": "קרוב לסף", "approx": "בקירוב", "rec_in_card": "לכל אחת יש המלצה בכרטיס שלה", "rec_in_card1": "יש לה המלצה בכרטיס שלה",
         "rec_arrow": "מומלץ", "zoom": "מוגדל ל-±3 × סף המהותיות", "not_decided": "לא הוחלט (לא נרשמה המלצה); נעשה שימוש בייחוס", "rec_all": "מומלץ לכל המטרות", "by_purpose": "שונה לפי המטרה, ראו את ההגדרות המומלצות למעלה",
         "alt_diff": "חלופות שמודדות מדד אחר, לא מושוות", "others_ref": "שאר ההחלטות לפי הייחוס",
         "certainty": "ודאות", "basis_w": "בסיס", "low_cert": "הומלץ בוודאות נמוכה",
@@ -980,6 +980,11 @@ def _dci(d, lo, hi, scale, pct, T, nd=None):
         vals = [abs(v * scale) for v in (d, lo, hi) if not _isnan(v)]
         big = max(vals) if vals else 0
         nd = max(0, 2 - int(math.floor(math.log10(big)))) if big > 0 else 2
+    if not _isnan(lo) and nd is not None:
+        # more decimals while a bound would print identical to the change (looks like a zero-width CI)
+        while nd < 4 and (_dnum(lo, scale, pct, nd) == _dnum(d, scale, pct, nd)
+                          or _dnum(hi, scale, pct, nd) == _dnum(d, scale, pct, nd)) and lo != hi:
+            nd += 1
     out = _dnum(d, scale, pct, nd)
     if not _isnan(lo):
         out += f" ({_dnum(lo, scale, pct, nd)} {T['to']} {_dnum(hi, scale, pct, nd)})"
@@ -1120,6 +1125,10 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         dflt = [_question(forks, f) for f in forks if _recommend(forks, f, k)[0] is None]
         if dflt:
             L.append(f"  - {T['defaulted']}: " + "; ".join(dflt))
+        for f in forks:
+            v_ = forks[f].get("recommend", {}).get(k)
+            if isinstance(v_, dict) and v_.get("note"):
+                L.append(f"  - {_pick(v_['note'])}")
         low = [_question(forks, f) for f in forks if str(_rec_meta(forks, f, k)[1]).strip().lower() in ("low", "נמוכה")]
         if low:
             L.append(f"  - {T['low_cert']}: " + "; ".join(low))
@@ -1161,7 +1170,7 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
         mn = _pick(materiality_note) if materiality_note else T["m_nobasis"]
         cnt = f"- **{T['n_matter']}**: {len(mat_f)}; **{T['n_unres']}**: {len(ind_f)}"
         if ind_f and purposes and all(_recommend(forks, f, k)[0] is not None for f in ind_f for k in purposes):
-            cnt += f" ({T['rec_in_card']})"
+            cnt += f" ({T['rec_in_card'] if len(ind_f) > 1 else T['rec_in_card1']})"
         if pt_f:
             cnt += f"; **{T['n_point']}**: {len(pt_f)}"
         cnt += (f"; **{T['m']}**: {_dnum(materiality, scale, pct).lstrip('+')}{sfx} "
@@ -1590,7 +1599,9 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
             c = colors.get(r.group, "#888780")
             if not few and not _isnan(r.get("delta_ci_low")):
                 a_.plot([r.delta_ci_low * s, r.delta_ci_high * s], [i, i], color=c, lw=2, zorder=2)
-            a_.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3)
+            near = not few and _near_nd(r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, pct, s / (100 if pct else 1)) is not None
+            a_.plot(r.delta_abs * s, i, "o" if r.group == "material" else "s", color=c, ms=7, zorder=3,
+                    mfc="white" if near else c, mew=1.8)
         for sp in ("top", "right"):
             a_.spines[sp].set_visible(False)
     xl = T["change_ref"] + (f" ({T['pp']})" if pct else (f" ({unit})" if unit else ""))
@@ -1601,11 +1612,12 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
         for i, (_, r) in enumerate(rk.iterrows()):
             v = r.delta_abs * s
             if abs(v) > 3 * m_s:       # off-scale in the zoom: arrow at the edge
-                az.plot(2.85 * m_s * np.sign(v), i, ">" if v > 0 else "<", color=colors.get(r.group, "#888780"),
-                        ms=8, zorder=4, clip_on=False)
+                az.plot(2.7 * m_s * np.sign(v), i, ">" if v > 0 else "<", color=colors.get(r.group, "#888780"),
+                        ms=8, zorder=4)
         az.tick_params(axis="y", left=False)
     ax.set_yticks(range(len(rk)))
-    ax.set_yticklabels([_rtl(_qa(q, a)) for q, a in zip(rk.question, rk.alternative)], fontsize=8)
+    ax.set_yticklabels([_rtl(_qa(q, a) + (f" ({T['approx']})" if forks.get(f_, {}).get("status") == "approximated" else ""))
+                        for q, a, f_ in zip(rk.question, rk.alternative, rk.fork)], fontsize=8)
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     lg = T["lg"]
@@ -1615,6 +1627,9 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     h = [Line2D([], [], color=c, marker=mk, lw=2, label=_rtl(lb)) for gs, c, mk, lb in spec if gs & present]
     if materiality is not None:
         h.append(Patch(color="#fbe9c6", label=_rtl(lg[3])))
+        if not few and any(_near_nd(r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, pct) is not None
+                           for _, r in rk.iterrows()):
+            h.append(Line2D([], [], color="#5f5e5a", marker="s", mfc="white", lw=0, label=_rtl(T["near_m"])))
     fig.legend(handles=h, fontsize=7.5, loc="upper center", ncol=len(h), frameon=False)
     fig.tight_layout(rect=(0, 0, 1, 0.95))
     fig.savefig(path)

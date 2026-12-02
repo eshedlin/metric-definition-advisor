@@ -112,7 +112,8 @@ FORKS = {
                                          "use_when": "revenue planning",
                                          "cost": "a different quantity (dollars, not a share); driven by a few heavy buyers; a model such as Pareto/NBD is better for longer horizons (Fader & Hardie, 2001)"}},
           "recommend": {"marketing": {"option": "customer", "why": "The campaign targets people."},
-                        "finance": {"option": "repeat_spend", "why": "Planning needs dollars, not a share of customers. How much the dollar figure depends on the other decisions was not examined in this report: that needs a run with repeat spend as the metric and a dollar materiality."}}},
+                        "finance": {"option": "repeat_spend", "why": "Planning needs dollars, not a share of customers.",
+                                    "note": "How much the dollar figure depends on the other decisions was not examined: that needs a run with repeat spend as the metric and a dollar materiality."}}},
 }
 
 PURPOSES = {"marketing": "measuring re-engagement of new customers", "finance": "revenue planning"}

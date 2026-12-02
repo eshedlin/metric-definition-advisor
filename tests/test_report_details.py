@@ -262,3 +262,15 @@ def test_near_threshold_for_a_per_1000_rate():
     nd = _near_nd(-0.0001, 0.0004998, 0.0005, False, 1000, 0.0002)
     out = _dci(0.0002, -0.0001, 0.0004998, 1000, False, _TXT["en"], nd=nd)
     assert "+0.5000" not in out and "+0.4998" in out
+
+
+def test_ci_never_prints_as_zero_width_and_note_in_bottom_line():
+    from fork_engine import _TXT, _dci
+    out = _dci(-0.0019, -0.0020, -0.0018, 1, True, _TXT["en"], nd=1)
+    assert out == "-0.19 pp (-0.20 pp to -0.18 pp)"
+    forks = {k: dict(v) for k, v in FORKS.items()}
+    forks["a"]["recommend"] = {"p": {"option": 0, "why": "w", "note": "Sensitivity not examined."}}
+    r = run_forks(DF, comp, forks)
+    md = decision_report(r, forks, "T", 0.01, purposes={"p": "P"},
+                         recommended={"p": estimate_config(DF, comp, {"a": 0, "b": 0, "c": 0, "d": 0})})
+    assert "  - Sensitivity not examined." in md
