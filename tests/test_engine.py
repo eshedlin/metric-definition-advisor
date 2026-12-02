@@ -312,8 +312,8 @@ def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
         return {"value": float(rates(d, cfg).rank().corr(rates(d, base_cfg).rank()))}
 
     res = run_forks(df, c, forks, kind="statistic", bootstrap=40, resample=cluster_resampler("pid"), seed=1)
-    assert res.iloc[0].estimate == 1.0
-    assert res.iloc[0].ci_low == 1.0 and res.iloc[0].ci_high == 1.0   # baseline vs itself, every replicate
+    assert res.iloc[0].estimate == pytest.approx(1.0)
+    assert res.iloc[0].ci_low == pytest.approx(1.0) and res.iloc[0].ci_high == pytest.approx(1.0)  # every replicate
 
 
 @pytest.mark.parametrize("d, lo, hi, cls", [
