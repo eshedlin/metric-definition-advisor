@@ -27,7 +27,7 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 ![Decision tree](docs/img/tree.png)
 
-**5. What cannot be checked.** Decisions your data do not allow testing (no dates, precomputed flags, no linkage), so the reader knows what the number may hide.
+**5. What was considered, and what cannot be checked.** An inventory across every dimension of the definition (who is in the denominator, what counts as an event, when the clock starts, follow-up, competing events, coverage...), showing what was tested, approximated, left out or impossible to check with these data, with the reason and the likely direction of the bias, so the reader knows what the number may hide.
 
 **6. The recommended definition**, precise enough to implement, a methods paragraph, and an appendix with every number, CI, the bootstrap details and references.
 

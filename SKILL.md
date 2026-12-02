@@ -75,6 +75,8 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
 
 Write each fork as a **plain-language question** with plain-language options, in the user's language (e.g. "Count every admission, or only each patient's first?"), and store them on the fork as `question` and `labels`. The reader sees these, never the code identifiers.
 
+**Make the inventory complete.** Tag every fork with its framework dimension (`dimension`: grain, eligibility, event, time_zero, window, episodes, lookback, follow_up, competing, coverage, aggregation, or a cross-cutting issue: attribution, vintage, coding_change, validity, outliers, small_numbers). For every dimension that has no tested fork, add an `inventory` item with its status (`approximated`, `not_tested`, `not_evaluable`, `not_relevant`), the reason, and the likely direction of the bias it may hide. Check the columns again before declaring something not evaluable: a decision is often partly testable (e.g. planned readmissions from the admission type of readmissions that appear in the file), and an approximation with its coverage stated is better than silence. `check_inventory()` lists dimensions with nothing considered, and `report_bundle` warns about them.
+
 **Record the rationale before computing anything** (it must not be fitted to the numbers afterwards). For every fork that could plausibly matter, store on the fork:
 - `rationale`: for each option, what it **measures**, when it is the **right** choice, and what you **give up** with it;
 - `recommend`: for each purpose the metric may serve, the recommended option and **why**;
@@ -124,7 +126,8 @@ Full analysis: follow `references/output-template.md`, in this order:
 2. **Decisions that change the result**, largest first, each as a rationale card: every option with what it measures, when it is right, what it costs and its result; the recommendation per purpose and why; the convention. Then unresolved ones and what would resolve them.
 3. **Decision paths**: the tree of the important decisions in decision order (never sorted by value), the recommended path for each purpose highlighted, with a sentence on where decisions interact.
 4. **Decisions that do not change the result**: one line each, settle by convention.
-5. **What cannot be checked** in these data.
+5. **What cannot be checked** in these data: each item with the reason and the direction of the bias it may hide.
+5b. **Which decisions were considered**: the inventory by dimension, so the reader sees what was tested, approximated, not tested, not checkable or not relevant, and why.
 6. **Recommended definition** and a methods paragraph.
 7. **Appendix**: full table, CI method, B, clusters, profile, references.
 

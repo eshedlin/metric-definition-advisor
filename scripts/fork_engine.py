@@ -632,7 +632,7 @@ def rank_markdown(res: pd.DataFrame, scale: float | None = None, unit: str = "")
 
 _TXT = {
     "en": {
-        "bottom": "Bottom line", "baseline": "Baseline definition", "range": "Range across the decisions that matter or are unresolved",
+        "bottom": "Bottom line", "baseline": "Baseline definition", "range": "Range across the recommended definitions and the decisions that matter",
         "n_matter": "Decisions that change the result", "n_unres": "Unresolved", "to": "to",
         "material": "Decisions that change the result", "indeterminate": "Unresolved (the data cannot tell)",
         "negligible": "Decisions that do not change the result", "not_compared": "Different quantity (not compared)",
@@ -648,12 +648,15 @@ _TXT = {
         "recommended": "Recommended for", "option": "Option", "measures": "What it measures",
         "use_when": "Right when", "cost": "What you give up", "convention": "Convention",
         "rec_for": "For", "no_rationale": "Missing: no rationale recorded for this decision, so the choice is not justified yet.",
-        "settle": "Settle by convention", "diff_q": "different quantity", "refs": "References", "why_header": "Why each option, and what to choose",
+        "settle": "Settle by convention", "diff_q": "different quantity", "refs": "References",
+        "inv": "Which decisions were considered", "dim": "Dimension", "decision": "Decision",
+        "status": "Status", "reason": "Reason / what it may hide", "dir": "Likely direction",
+        "missing_dim": "No decision was considered for this dimension", "why_header": "Why each option, and what to choose",
         "ref_mark": "reference", "rec_def": "Recommended definitions",
         "tree_note": "Decisions not shown in the tree are at the reference; the full recommended definitions are in the bottom line"
     },
     "he": {
-        "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס", "range": "טווח בין ההחלטות שמשנות או שלא הוכרעו",
+        "bottom": "שורה תחתונה", "baseline": "הגדרת הבסיס", "range": "טווח בין ההגדרות המומלצות וההחלטות שמשנות",
         "n_matter": "החלטות שמשנות את התוצאה", "n_unres": "לא מוכרעות", "to": "עד",
         "material": "החלטות שמשנות את התוצאה", "indeterminate": "לא מוכרע: הנתונים לא מכריעים",
         "negligible": "החלטות שלא משנות את התוצאה", "not_compared": "מדד אחר, לא מושווה",
@@ -669,11 +672,63 @@ _TXT = {
         "recommended": "מומלץ עבור", "option": "אפשרות", "measures": "מה היא מודדת",
         "use_when": "מתי היא נכונה", "cost": "מה מאבדים", "convention": "מקובל",
         "rec_for": "עבור", "no_rationale": "חסר: לא נרשם נימוק להחלטה הזו, ולכן הבחירה עדיין לא מוצדקת.",
-        "settle": "מכריעים לפי המקובל", "diff_q": "מדד אחר", "refs": "מקורות", "why_header": "למה כל אפשרות, ומה לבחור",
+        "settle": "מכריעים לפי המקובל", "diff_q": "מדד אחר", "refs": "מקורות",
+        "inv": "אילו החלטות נשקלו", "dim": "ממד", "decision": "החלטה",
+        "status": "מצב", "reason": "סיבה / מה זה עלול להסתיר", "dir": "כיוון צפוי",
+        "missing_dim": "לא נשקלה אף החלטה בממד הזה", "why_header": "למה כל אפשרות, ומה לבחור",
         "ref_mark": "ייחוס", "rec_def": "הגדרות מומלצות",
         "tree_note": "החלטות שלא בעץ קבועות על הייחוס; ההגדרות המומלצות המלאות מופיעות בשורה התחתונה"
     },
 }
+
+# The 11 framework dimensions (references/framework.md §1) and the cross-cutting issues (§1b).
+DIMENSIONS = {
+    "grain": {"en": "1. Unit / grain", "he": "1. יחידת ניתוח"},
+    "eligibility": {"en": "2. Denominator eligibility", "he": "2. מי במכנה"},
+    "event": {"en": "3. Numerator event", "he": "3. מה במונה"},
+    "time_zero": {"en": "4. Time zero", "he": "4. נקודת התחלה"},
+    "window": {"en": "5. Window and boundary", "he": "5. חלון וגבול"},
+    "episodes": {"en": "6. Episode construction", "he": "6. בניית פרקים"},
+    "lookback": {"en": "7. Lookback / washout", "he": "7. תקופת היסטוריה"},
+    "follow_up": {"en": "8. Follow-up completeness", "he": "8. שלמות המעקב"},
+    "competing": {"en": "9. Competing events", "he": "9. אירועים מתחרים"},
+    "coverage": {"en": "10. Coverage / linkage", "he": "10. כיסוי הנתונים"},
+    "aggregation": {"en": "11. Aggregation / adjustment", "he": "11. צבירה והתאמה"},
+}
+CROSS_CUTTING = {
+    "attribution": {"en": "Attribution", "he": "ייחוס"},
+    "vintage": {"en": "Data vintage", "he": "עדכניות הנתונים"},
+    "coding_change": {"en": "Coding changes over time", "he": "שינויי קידוד לאורך זמן"},
+    "validity": {"en": "Measurement validity", "he": "תקפות המדידה"},
+    "outliers": {"en": "Outliers", "he": "ערכים חריגים"},
+    "small_numbers": {"en": "Small numbers", "he": "מספרים קטנים"},
+}
+STATUS = {
+    "tested": {"en": "tested", "he": "נבדק"},
+    "approximated": {"en": "tested approximately", "he": "נבדק בקירוב"},
+    "not_tested": {"en": "possible, not tested", "he": "אפשרי, לא נבדק"},
+    "not_evaluable": {"en": "cannot be checked in these data", "he": "לא ניתן לבדיקה בנתונים"},
+    "not_relevant": {"en": "not relevant here", "he": "לא רלוונטי כאן"},
+}
+
+
+def check_inventory(forks: dict, inventory: list | None = None, cross_cutting: bool = True) -> list[str]:
+    """Framework dimensions (and, optionally, cross-cutting issues) with no decision considered,
+    neither as a tested fork (fork["dimension"]) nor as an inventory item. An empty list means
+    every dimension was looked at."""
+    seen = set()
+    for f in forks.values():
+        d = f.get("dimension")
+        seen.update(d if isinstance(d, (list, tuple)) else [d])
+    for it in inventory or []:
+        seen.add(it.get("dimension"))
+    keys = list(DIMENSIONS) + (list(CROSS_CUTTING) if cross_cutting else [])
+    return [k for k in keys if k not in seen]
+
+
+def _dim_label(k):
+    return _pick((DIMENSIONS.get(k) or CROSS_CUTTING.get(k) or {"en": str(k)}))
+
 
 _GROUP_ORDER = ["material", "indeterminate", "point_only", "negligible", "not_compared", "not_evaluable"]
 
@@ -799,7 +854,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                     lang: str = "en", scale: float = 1.0, unit: str = "",
                     not_checkable: list[str] | None = None, tree: dict | None = None,
                     plot_path: str | None = None, purposes: dict | None = None,
-                    recommended: dict | None = None, references: list[str] | None = None) -> str:
+                    recommended: dict | None = None, references: list[str] | None = None,
+                    inventory: list | None = None) -> str:
     """Decision-first Markdown report.
 
     purposes: {key: label} of the purposes the metric may serve (e.g. {"burden": "Hospital
@@ -824,7 +880,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
     base_cfg = res.attrs.get("baseline", {})
     rk = ranked_decisions(res, forks, materiality)
     rel = rk[rk.group.isin(["material", "indeterminate"])]
-    ests = [base.estimate] + rel.estimate.tolist()
+    ests = [base.estimate] + rel.estimate.tolist() + [v[0] for v in (recommended or {}).values()
+                                                       if not _isnan(v[0]) and (v[3] is None or v[3] == base.get("unit"))]
     n_mat = rel.loc[rel.group == "material", "fork"].nunique()
     n_ind = len(set(rel.loc[rel.group == "indeterminate", "fork"]) - set(rel.loc[rel.group == "material", "fork"]))
     sfx = "" if pct else (f" {unit}" if unit else "")
@@ -914,8 +971,31 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 if forks.get(f, {}).get("rationale") and f not in carded:
                     L += [""] + card(f, rk[rk.fork == f])
                     carded.add(f)
-    if not_checkable:
-        L += ["", f"## {T['not_checkable']}", ""] + [f"- {x}" for x in not_checkable]
+    inv_ne = [it for it in (inventory or []) if it.get("status") == "not_evaluable"]
+    if not_checkable or inv_ne:
+        L += ["", f"## {T['not_checkable']}", ""] + [f"- {x}" for x in (not_checkable or [])]
+        for it in inv_ne:
+            extra = "; ".join(x for x in (_pick(it.get("reason", "")), _pick(it.get("direction", ""))) if x)
+            L.append(f"- **{_pick(it.get('question', ''))}**" + (f": {extra}" if extra else ""))
+    if inventory is not None:
+        L += ["", f"## {T['inv']}", "",
+              f"| {T['dim']} | {T['decision']} | {T['status']} | {T['reason']} | {T['dir']} |", "|---|---|---|---|---|"]
+        rows = []
+        for f, m in forks.items():
+            dims = m.get("dimension")
+            for d in (dims if isinstance(dims, (list, tuple)) else [dims]):
+                if d:
+                    rows.append((d, _question(forks, f), _pick(STATUS[m.get("status", "tested")]),
+                                 _pick(m.get("status_note", "")), ""))
+        for it in inventory:
+            rows.append((it.get("dimension"), _pick(it.get("question", "")), _pick(STATUS[it.get("status", "not_tested")]),
+                         _pick(it.get("reason", "")), _pick(it.get("direction", ""))))
+        order = list(DIMENSIONS) + list(CROSS_CUTTING)
+        rows.sort(key=lambda r: order.index(r[0]) if r[0] in order else len(order))
+        for d, q, st, rs, dr in rows:
+            L.append(f"| {_dim_label(d)} | {q} | {st} | {rs} | {dr} |")
+        for d in check_inventory(forks, inventory):
+            L.append(f"| {_dim_label(d)} | | **{T['missing_dim']}** | | |")
     if tree:
         L += ["", f"## {T['tree']}", "", tree_markdown(tree, forks, lang=lang, scale=scale, unit=unit,
                                                         kind=kind, purposes=purposes)]
@@ -1211,10 +1291,12 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
     fig.legend(handles=handles, fontsize=7, loc="upper center", ncol=len(handles), frameon=False)
     notes = []
     irr_where = []
+    order_ = tree.get("forks", [])
     for _, _, n in items + nodes:
         for f in n.get("irrelevant", []):
-            where = "; ".join(_olabel(forks, k, v) for k, v in n.get("path", {}).items()
-                              if k not in n.get("irrelevant", []) and k not in n.get("skip", set()))
+            earlier = order_[:order_.index(f)] if f in order_ else []
+            where = "; ".join(_olabel(forks, k, n["path"][k]) for k in earlier
+                              if k in n.get("path", {}) and k not in n.get("skip", set()))
             irr_where.append((f, where))
     for f, where in dict.fromkeys(irr_where):
         notes.append(_rtl(f"{_question(forks, f)} {T['irrelevant']}" + (f": {where}" if where else "")))
@@ -1249,7 +1331,8 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
                   materiality: float | None = None, lang: str = "en", scale: float = 1.0, unit: str = "",
                   not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int = 0,
                   resample: Callable | None = None, seed: int = 0, progress: bool = False,
-                  purposes: dict | None = None, references: list[str] | None = None) -> dict:
+                  purposes: dict | None = None, references: list[str] | None = None,
+                  inventory: list | None = None) -> dict:
     """Write the full decision package to out_dir and return the file paths:
     report.md (decision-first report), forest.png, tree.png and full_table.md (appendix)."""
     import os
@@ -1274,7 +1357,12 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
         paths.pop("forest"), paths.pop("tree")
     md = decision_report(res, forks, title, materiality, lang=lang, scale=scale, unit=unit,
                          not_checkable=not_checkable, tree=tree, plot_path="forest.png" if have_plots else None,
-                         purposes=purposes, recommended=recommended, references=references)
+                         purposes=purposes, recommended=recommended, references=references,
+                         inventory=inventory)
+    missing = check_inventory(forks, inventory)
+    if missing:
+        import sys
+        print("WARNING: no decision considered for: " + ", ".join(missing), file=sys.stderr)
     if have_plots:
         md = md.replace(f"## {_TXT[lang]['tree']}\n", f"## {_TXT[lang]['tree']}\n\n![](tree.png)\n", 1)
     with open(paths["report"], "w", encoding="utf-8") as fh:

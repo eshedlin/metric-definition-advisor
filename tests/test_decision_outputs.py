@@ -118,3 +118,25 @@ def test_tree_leaves_in_decision_order_not_value_order():
     vals = [lf[0] for lf in __import__("fork_engine")._leaves(t["root"])]
     assert vals != sorted(vals, reverse=True) or vals == sorted(vals)  # option order, not sorted by value
     assert vals[0] == pytest.approx(0.10)                               # reference path first
+
+
+def test_inventory_section_and_missing_dimensions():
+    from fork_engine import DIMENSIONS, CROSS_CUTTING, check_inventory
+    forks = {"a": {**FORKS["a"], "dimension": "grain"},
+             "b": {**FORKS["b"], "dimension": "event", "status": "approximated", "status_note": "only in-file"},
+             "c": {**FORKS["c"], "dimension": "eligibility"}}
+    inv = [{"dimension": "coverage", "question": "Outside the network?", "status": "not_evaluable",
+            "reason": "no linkage", "direction": "down"},
+           {"dimension": "outliers", "question": "Outliers", "status": "not_relevant", "reason": "binary"}]
+    missing = check_inventory(forks, inv)
+    assert "grain" not in missing and "coverage" not in missing and "time_zero" in missing
+    assert len(missing) == len(DIMENSIONS) + len(CROSS_CUTTING) - 5
+    r = run_forks(DF, compute, forks)
+    md = decision_report(r, forks, "T", 0.01, inventory=inv)
+    assert "## Which decisions were considered" in md
+    assert "| 1. Unit / grain | Count A? | tested |" in md
+    assert "tested approximately | only in-file" in md
+    assert "**Outside the network?**: no linkage; down" in md            # listed under cannot be checked
+    assert "No decision was considered for this dimension" in md          # time zero etc. flagged
+    full = [{"dimension": d, "question": d, "status": "not_relevant"} for d in missing]
+    assert check_inventory(forks, inv + full) == []

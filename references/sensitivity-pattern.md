@@ -40,6 +40,17 @@ Before running anything, also record the rationale on the forks that could matte
 ```
 Pass `purposes={"quality": "comparing hospital quality", "risk": "patient risk research"}` and the full APA `references` to `report_bundle`. Text fields can be strings or `{"en": ..., "he": ...}`.
 
+Tag each fork with its framework dimension (`"dimension": "event"`; optionally `"status": "approximated"` with a `"status_note"`), and list everything not tested as an inventory:
+```python
+INVENTORY = [
+    {"dimension": "coverage", "question": "Readmissions outside the network?", "status": "not_evaluable",
+     "reason": "the flag covers the provider's network only", "direction": "down"},
+    {"dimension": "lookback", "question": "History before the index admission?", "status": "not_relevant",
+     "reason": "readmission needs no washout"},
+]
+check_inventory(FORKS, INVENTORY)   # -> dimensions with nothing considered; aim for []
+```
+
 ## 3. Write `compute(data, cfg)`
 Return the metric under one definition:
 ```python

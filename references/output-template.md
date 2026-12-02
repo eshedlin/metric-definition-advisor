@@ -10,6 +10,7 @@ Every section answers one question the reader has, in this order:
 | 3 | Decision paths (tree) | How do the important choices combine, and which path leads to which number? |
 | 4 | Decisions that do not change the result | What can I settle by convention without debate? |
 | 5 | What cannot be checked | Which choices were made for me by the data, and what could they hide? |
+| 5b | Which decisions were considered | Did the analysis look at everything, and why were some decisions left out? |
 | 6 | Recommended definition | What exactly do I implement? |
 | 7 | Appendix | How was this computed, and can I verify it? |
 
@@ -62,6 +63,12 @@ Question, alternative, change. "Settle by convention: ___."
 ## 5. What cannot be checked in these data
 Each decision the data do not allow testing (no dates, precomputed flags, no linkage, ...),
 what it could hide, and its likely direction.
+
+## 5b. Which decisions were considered
+The inventory, one row per decision, ordered by framework dimension:
+  dimension | decision | status (tested / tested approximately / possible, not tested /
+  cannot be checked / not relevant) | reason or what it may hide | likely direction
+Every dimension appears at least once; a dimension with nothing considered is shown as such.
 
 ## 6. Recommended definition
 One paragraph precise enough to implement without questions: unit, eligibility, exclusions,

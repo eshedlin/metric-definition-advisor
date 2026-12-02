@@ -46,48 +46,48 @@ YN_EN, YN_HE = {True: "yes", False: "no"}, {True: "כן", False: "לא"}
 EX_EN, EX_HE = {True: "exclude", False: "keep"}, {True: "להחריג", False: "להשאיר"}
 
 FORKS = {
-    "boundary": {"options": ["le", "lt"], "description": "Window boundary: <= N days vs < N days",
+    "boundary": {"dimension": "window", "options": ["le", "lt"], "description": "Window boundary: <= N days vs < N days",
                  "question": {"en": "Does day N count?", "he": "היום האחרון של החלון נספר?"},
                  "labels": {"en": {"le": "yes, up to N days", "lt": "no, fewer than N days"},
                             "he": {"le": "כן, עד N ימים", "lt": "לא, פחות מ־N ימים"}}},
-    "chain_transfers": {"options": [True, False],
+    "chain_transfers": {"dimension": "episodes", "options": [True, False],
                         "description": "Merge transfers into one episode vs treat each stay separately",
                         "question": {"en": "Is a transfer part of the same episode?", "he": "העברה היא חלק מאותו אשפוז?"},
                         "labels": {"en": {True: "yes, merged", False: "no, counted as a readmission"},
                                    "he": {True: "כן, מאוחדת", False: "לא, נספרת כחזרה"}}},
-    "exclude_inhosp_death": {"options": [True, False],
+    "exclude_inhosp_death": {"dimension": "competing", "options": [True, False],
                              "description": "Exclude index episodes ending in death vs keep them",
                              "question": {"en": "In-hospital deaths in the denominator?", "he": "נפטרים באשפוז במכנה?"},
                              "labels": {"en": {True: "excluded", False: "kept"}, "he": {True: "מוחרגים", False: "נשארים"}}},
-    "exclude_ama": {"options": [False, True],
+    "exclude_ama": {"dimension": "eligibility", "options": [False, True],
                     "description": "Keep vs exclude discharges against medical advice",
                     "question": {"en": "Discharges against medical advice?", "he": "עזיבה על אחריות המטופל?"},
                     "labels": {"en": EX_EN, "he": EX_HE}},
-    "post_discharge_death": {"options": ["keep", "exclude"],
+    "post_discharge_death": {"dimension": "competing", "options": ["keep", "exclude"],
                              "description": "Deaths within the window without readmission: keep as 'no' vs exclude",
                              "question": {"en": "Patients who die after discharge without returning?",
                                           "he": "מי שנפטר אחרי השחרור בלי לחזור?"},
                              "labels": {"en": {"keep": "kept as not readmitted", "exclude": "excluded"},
                                         "he": {"keep": "נשאר כלא חזר", "exclude": "מוחרג"}}},
-    "censor_end": {"options": [True, False],
+    "censor_end": {"dimension": "follow_up", "options": [True, False],
                    "description": "Exclude index episodes without full follow-up vs keep them",
                    "question": {"en": "Discharges near the end of the data?", "he": "שחרורים קרוב לסוף הנתונים?"},
                    "labels": {"en": {True: "excluded, follow-up incomplete", False: "kept"},
                               "he": {True: "מוחרגים, אין מעקב מלא", False: "נשארים"}}},
-    "readmit_type": {"options": ["all", "unplanned"], "description": "Count all readmissions vs unplanned only",
+    "readmit_type": {"dimension": "event", "options": ["all", "unplanned"], "description": "Count all readmissions vs unplanned only",
                      "question": {"en": "Which readmissions count?", "he": "אילו חזרות נספרות?"},
                      "labels": {"en": {"all": "all", "unplanned": "unplanned only"},
                                 "he": {"all": "כולן", "unplanned": "רק לא מתוכננות"}}},
-    "readmit_can_be_index": {"options": [True, False],
+    "readmit_can_be_index": {"dimension": "eligibility", "options": [True, False],
                              "description": "A readmission can also be a new index vs cannot",
                              "question": {"en": "Can a readmission start a new window?", "he": "אשפוז חוזר יכול לפתוח חלון חדש?"},
                              "labels": {"en": YN_EN, "he": YN_HE}},
-    "anchor": {"options": ["discharge", "admission"],
+    "anchor": {"dimension": "time_zero", "options": ["discharge", "admission"],
                "description": "Window starts at index discharge vs index admission",
                "question": {"en": "When does the window start?", "he": "מתי מתחיל החלון?"},
                "labels": {"en": {"discharge": "at discharge", "admission": "at admission"},
                           "he": {"discharge": "בשחרור", "admission": "בקבלה"}}},
-    "unit": {"options": ["admission", "patient"],
+    "unit": {"dimension": "grain", "options": ["admission", "patient"],
              "description": "Per index admission vs per patient (any readmission in the period)",
              "question": {"en": "What is counted?", "he": "מה סופרים?"},
              "labels": {"en": {"admission": "admissions", "patient": "patients readmitted at least once"},
@@ -152,6 +152,26 @@ RATIONALE = {
 }
 for _k, _v in RATIONALE.items():
     FORKS[_k].update(_v)
+
+INVENTORY = [
+    {"dimension": "lookback", "question": {"en": "History before the index admission?", "he": "היסטוריה לפני אשפוז המפתח?"},
+     "status": "not_relevant", "reason": "readmission needs no washout; prior use is a risk factor, not part of the definition"},
+    {"dimension": "coverage", "question": {"en": "Readmissions to hospitals outside the data?", "he": "חזרות לבתי חולים מחוץ לנתונים?"},
+     "status": "not_evaluable", "reason": "depends on the source: single hospital, network or national", "direction": "down"},
+    {"dimension": "aggregation", "question": {"en": "Risk adjustment?", "he": "התאמה לסיכון?"},
+     "status": "not_tested", "reason": "needed before comparing hospitals; not part of this crude rate", "direction": ""},
+    {"dimension": "attribution", "question": {"en": "Which hospital is credited with the readmission?", "he": "לאיזה בית חולים נזקפת החזרה?"},
+     "status": "not_relevant", "reason": "single population, no comparison between hospitals in this example"},
+    {"dimension": "vintage", "question": {"en": "Late-arriving records?", "he": "רשומות שמגיעות באיחור?"},
+     "status": "not_relevant", "reason": "synthetic, closed data"},
+    {"dimension": "coding_change", "question": {"en": "Coding changes over time?", "he": "שינויי קידוד לאורך זמן?"},
+     "status": "not_relevant", "reason": "synthetic data, stable codes"},
+    {"dimension": "validity", "question": {"en": "Is the planned flag valid?", "he": "האם סימון 'מתוכנן' תקף?"},
+     "status": "not_evaluable", "reason": "no gold standard here; a validated algorithm is recommended (Horwitz et al., 2015)"},
+    {"dimension": "outliers", "question": {"en": "Outliers", "he": "ערכים חריגים"}, "status": "not_relevant", "reason": "binary outcome"},
+    {"dimension": "small_numbers", "question": {"en": "Small cells", "he": "מספרים קטנים"}, "status": "not_relevant",
+     "reason": "one population, thousands of admissions"},
+]
 
 REFERENCES = [
     "Horwitz, L. I., Grady, J. N., Cohen, D. B., Lin, Z., Volpe, M., Ngo, C. K., Masica, A. L., Long, T., Wang, J., "
@@ -461,7 +481,7 @@ def main(argv=None):
         print(report_bundle(df, c, forks, res, args.report, title, materiality=mat, lang=args.lang,
                             not_checkable=nc or None, bootstrap=args.bootstrap,
                             resample=cluster_resampler("pid"), seed=args.seed,
-                            purposes=PURPOSES, references=REFERENCES))
+                            purposes=PURPOSES, references=REFERENCES, inventory=INVENTORY))
     if args.out:
         res.to_csv(args.out + ".csv", index=False)
         with open(args.out + ".md", "w", encoding="utf-8") as f:

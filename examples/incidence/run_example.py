@@ -59,23 +59,23 @@ def synthetic(n=30000, seed=11):
 
 
 FORKS = {
-    "washout_years": {"options": [2, 0, 1, 5],
+    "washout_years": {"dimension": "lookback", "options": [2, 0, 1, 5],
                       "question": {"en": "How many years without a diagnosis make a case new?", "he": "כמה שנים בלי אבחנה נדרשות כדי שמקרה ייחשב חדש?"},
                       "labels": {"en": {2: "2 years", 0: "none", 1: "1 year", 5: "5 years"}, "he": {2: "שנתיים", 0: "בלי", 1: "שנה", 5: "5 שנים"}},
                       "description": "Years without a diagnosis required before a 2024 diagnosis counts as new"},
-    "short_lookback": {"options": ["exclude", "include"],
+    "short_lookback": {"dimension": "eligibility", "options": ["exclude", "include"],
                       "question": {"en": "People enrolled for less than the washout?", "he": "מי שמבוטח פחות זמן מתקופת הניקוי?"},
                       "labels": {"en": {"exclude": "exclude", "include": "include, as if no history"}, "he": {"exclude": "להחריג", "include": "לכלול, כאילו אין היסטוריה"}},
                        "description": "People enrolled for less than the washout: exclude vs treat as having no history"},
-    "prevalent_in_den": {"options": ["exclude", "keep"],
+    "prevalent_in_den": {"dimension": "eligibility", "options": ["exclude", "keep"],
                       "question": {"en": "Existing cases in the person-time at risk?", "he": "חולים קיימים בזמן החשיפה?"},
                       "labels": {"en": {"exclude": "remove", "keep": "keep"}, "he": {"exclude": "להוציא", "keep": "להשאיר"}},
                          "description": "Prevalent cases (diagnosed in washout): removed from person-time vs kept"},
-    "case_def": {"options": ["1dx", "2dx", "2dx_730"],
+    "case_def": {"dimension": "event", "options": ["1dx", "2dx", "2dx_730"],
                       "question": {"en": "What counts as a case?", "he": "מה נחשב מקרה?"},
                       "labels": {"en": {"1dx": "one diagnosis", "2dx": "confirmed within 1 year", "2dx_730": "confirmed within 2 years"}, "he": {"1dx": "אבחנה אחת", "2dx": "אבחנה שאושרה תוך שנה", "2dx_730": "אבחנה שאושרה תוך שנתיים"}},
                  "description": "Case = one diagnosis vs confirmed by a second diagnosis within 365 / 730 days"},
-    "denominator": {"options": ["person_time", "midyear_pop"],
+    "denominator": {"dimension": "aggregation", "options": ["person_time", "midyear_pop"],
                       "question": {"en": "Which denominator?", "he": "איזה מכנה?"},
                       "labels": {"en": {"person_time": "person-years", "midyear_pop": "mid-year population"}, "he": {"person_time": "שנות אדם", "midyear_pop": "אוכלוסייה באמצע השנה"}},
                     "description": "Person-years at risk vs population covered on 1 July x 1 year "
