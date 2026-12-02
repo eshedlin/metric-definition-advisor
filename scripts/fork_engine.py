@@ -276,7 +276,8 @@ def _add_note(res, mask, text):
     res.loc[mask, "note"] = res.loc[mask, "note"].apply(lambda n: f"{n}; {text}" if n else text)
 
 
-MIN_CLUSTERS = 20
+MIN_CLUSTERS = 20   # below this: no classes
+WARN_CLUSTERS = 50  # below this: classes reported with a warning
 
 
 def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None,
@@ -300,7 +301,10 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
     Identical configurations (e.g. a grid cell equal to the baseline) are computed once
     and reused; grid cells equal to the baseline are labelled and not classified.
     With fewer than MIN_CLUSTERS resampled clusters the bootstrap is flagged as
-    unreliable and no materiality class is assigned.
+    unreliable and no materiality class is assigned; below WARN_CLUSTERS the report warns
+    that percentile CIs tend to under-cover. Scenarios identical to the baseline are flagged
+    as possible unimplemented forks, except for kind="statistic" (a correct fork can leave a
+    statistic such as a rank correlation exactly unchanged).
     """
     if kind not in ("proportion", "rate", "ratio", "mean", "statistic"):
         raise ValueError(f"unknown kind {kind}")
@@ -408,7 +412,7 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         same = pd.Series(True, index=res.index)
         for c in keys:
             same &= res[c].eq(base_row[c])
-        noop = same & (res["fork"] != "") & (res["fork"] != "grid")
+        noop = same & (res["fork"] != "") & (res["fork"] != "grid") & (kind != "statistic")
         _add_note(res, noop, "identical to baseline: check the fork is implemented")
 
     res.attrs["ci_method"] = ("analytic (assumes independent units)" if kind not in ("ratio", "statistic")
@@ -448,9 +452,15 @@ def run_forks(data, compute: Callable, forks: dict, baseline: dict | None = None
         _add_note(res, short, "some bootstrap replicates failed: CI conditional on success")
         res.attrs["ci_method"] = f"percentile bootstrap, {bootstrap} resamples (paired across scenarios)"
         k = getattr(resample, "n_clusters", None)
-        if k is not None and k < MIN_CLUSTERS:
-            res.attrs["few_clusters"] = k
-            res.attrs["ci_method"] += f"; UNRELIABLE: only {k} clusters resampled, no classes assigned"
+        if k is not None:
+            res.attrs["n_clusters"] = k
+            res.attrs["ci_method"] += f"; {k} clusters"
+            if k < MIN_CLUSTERS:
+                res.attrs["few_clusters"] = k
+                res.attrs["ci_method"] += "; UNRELIABLE with so few clusters: no classes assigned"
+            elif k < WARN_CLUSTERS:
+                res.attrs["ci_method"] += (f"; fewer than {WARN_CLUSTERS} clusters: percentile CIs tend to be "
+                                           "too narrow, so classes are anti-conservative")
 
     res.attrs["baseline"] = base
     res.attrs["kind"] = kind
@@ -500,6 +510,11 @@ def classify(delta_abs, ci_low, ci_high, materiality, has_ci=True):
     m = materiality * (1 - 1e-12)      # tolerance for floating-point error
     if not has_ci or _isnan(ci_low) or _isnan(ci_high):
         return "point >= m, uncertainty not assessed" if abs(delta_abs) >= m else ""
+    tol = 1e-12 * max(1.0, abs(delta_abs))
+    if delta_abs < ci_low - tol or delta_abs > ci_high + tol:
+        # percentile CIs of non-smooth statistics (quantiles of discrete data, extremes)
+        # can exclude the point estimate; no class can be trusted then
+        return "indeterminate (point outside bootstrap CI)"
     if ci_low >= m or ci_high <= -m:
         return "material"
     if ci_low > -m and ci_high < m:

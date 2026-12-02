@@ -80,7 +80,7 @@ For a binary per-unit outcome, `<` vs `≤` moves only the units whose **first**
 ```
 Δr = (units whose first event is on the boundary day) / D
 ```
-Shifting the start from day 0 to day 1 moves both ends of the window, and if the censoring rule depends on the window end it can also change the denominator. Usually small, but it makes comparisons with external benchmarks invalid if not matched.
+Shifting the start from day 0 to day 1 moves both ends of the window. Whenever the censoring rule depends on the window (complete follow-up required to the last day inside it), both the `<`/`≤` choice and the start-day shift also change the denominator: e.g. in the readmission example `<` removes 77 readmissions and adds 15 index admissions whose shorter window is now fully observed. Usually small, but it makes comparisons with external benchmarks invalid if not matched.
 
 ### 3.6 Competing events
 - With complete follow-up, the simple proportion *events / all units* (units with the competing event kept as "no event") equals the **cumulative incidence function (CIF)** of the event at the end of the window: its probability in the real world where the competing event can happen.

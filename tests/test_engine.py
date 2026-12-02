@@ -323,6 +323,7 @@ def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
     (-2.0, -2.8, -1.0, "material"),
     (0.1, -0.5, 0.7, "negligible"),
     (0.0, -1.0, 0.5, "indeterminate"),        # touching -m is not inside
+    (-1.0, 0.0, 0.0, "indeterminate (point outside bootstrap CI)"),   # degenerate CI of a median
 ])
 def test_classify_by_ci_relative_to_materiality(d, lo, hi, cls):
     assert classify(d, lo, hi, 1.0) == cls
@@ -419,3 +420,33 @@ def test_relative_change_for_bounded_statistic_and_scale_unit():
     assert res.iloc[1].delta_rel == pytest.approx(0.30 / 0.412 - 1)
     md = to_markdown(res, forks, "KM", scale=100, unit="%")
     assert "41.200%" in md and "Δ abs pp" in md
+
+
+def test_median_with_degenerate_bootstrap_is_not_negligible():
+    df = pd.DataFrame({"x": [0] * 5000 + [1] * 5001})
+    forks = {"recode": {"options": [False, True], "description": ""}}
+
+    def c(d, cfg):
+        x = d.x.to_numpy().copy()
+        if cfg["recode"]:
+            x[np.argmax(x == 1)] = 0
+        return {"value": float(np.median(x))}
+
+    res = run_forks(df, c, forks, kind="statistic", bootstrap=50, resample=row_resampler(), seed=1)
+    md = to_markdown(res, forks, "t", materiality=0.5)
+    assert "[negligible]" not in md.split("## Results")[1].split("Materiality m")[0]
+
+
+def test_cluster_count_reported_and_warned():
+    df = pd.DataFrame({"pid": np.repeat(np.arange(30), 2), "y": np.tile([0, 1], 30)})
+    forks = {"f": {"options": [0, 1], "description": ""}}
+    res = run_forks(df, lambda d, cfg: {"numerator": int(d.y.sum()) + cfg["f"], "denominator": len(d)}, forks,
+                    bootstrap=20, resample=cluster_resampler("pid"), seed=0)
+    assert res.attrs["n_clusters"] == 30
+    assert "30 clusters" in res.attrs["ci_method"] and "anti-conservative" in res.attrs["ci_method"]
+
+
+def test_no_op_check_skipped_for_statistics():
+    res = run_forks(None, lambda d, cfg: {"value": 1.0}, {"f": {"options": [0, 1], "description": ""}},
+                    kind="statistic")
+    assert "identical to baseline" not in res.iloc[1].note

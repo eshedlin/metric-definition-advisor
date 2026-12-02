@@ -8,7 +8,8 @@ denominator, case confirmation (1 vs 2 diagnoses), and denominator type.
 
 Synthetic data (seeded) contain the traps routine data usually have:
 recurring diagnosis records for prevalent cases, one-off "rule-out" codes that
-never recur, staggered enrolment, and diagnosis data that end mid-2025.
+never recur, staggered enrolment, and diagnosis data that run to the end of 2026
+(so confirmation windows for 2024 cases are not cut by the data end).
 Run:  python run_example.py [--out report]
 """
 import argparse

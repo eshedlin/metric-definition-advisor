@@ -81,7 +81,7 @@ For each fork: options, **mechanism** (numerator, denominator, or both, and for 
                            NotEvaluable, km_at, aj_cif_at)
   ```
 - Write one `compute(data, cfg)` and a `FORKS` dict; map the user's column names inside `compute` and never modify their file. Pre-specify the baseline (the definition you would recommend before seeing results).
-- Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B.
+- Always bootstrap: `cluster_resampler(id)` when there are several rows per unit of inference, `row_resampler()` otherwise. B = 200 to explore, B ≥ 1000 for reported figures and classes; state B and the number of clusters. With fewer than 50 clusters (e.g. sites) classes are anti-conservative; treat them cautiously.
 - Report numerator and denominator, not just the estimate. A flat estimate with moving parts is a finding.
 
 **Aggregate mode**: apply framework §3 with the real counts and show the arithmetic.

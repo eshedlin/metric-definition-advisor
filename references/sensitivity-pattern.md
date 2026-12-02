@@ -42,6 +42,8 @@ print(to_markdown(res, FORKS, "Incidence 2024", rate_scale=1000, rate_unit="per 
 print(rank_markdown(res, scale=1000, unit="per 1,000 PY"))
 ```
 - `run_forks` returns a DataFrame; `to_markdown` and `rank_markdown` render it. `to_markdown(..., scale=100, unit="%")` displays a probability as a percentage.
+- Percentile bootstrap CIs are unreliable for quantiles of discrete data (e.g. median length of stay in whole days) and for extremes: they can exclude the point estimate, and the engine then reports the class as indeterminate. Prefer smooth summaries (mean, trimmed mean) or report the point change without a class.
+- Few clusters: the report states the number of resampled clusters. Below 50 the paired percentile CIs tend to be too narrow and classes are anti-conservative; below 20 no class is assigned. With few clusters (e.g. sites), treat classes as indeterminate, use aggregate mode, or a small-sample method.
 - Survival quantities: use `km_at(t, time, event)` and `aj_cif_at(t, time, cause, k)` from `fork_engine` (tested) rather than writing estimators by hand.
 - Identical configurations are computed once (grid cells equal to the baseline are labelled `= baseline` and not classified).
 - Re-running forks near a materiality boundary with a larger B: `run_forks(..., subset=["fork_a", "fork_b"], bootstrap=1000)`. `progress=True` prints progress and time left.
@@ -82,4 +84,5 @@ Rules:
 - **Never resample by the units being compared.** `cluster_resampler` gives each drawn cluster a new id, so resampling hospitals would destroy the hospital labels the contrast depends on. Resample the units nested inside them (patients, or rows); the hospital column is carried along unchanged.
 - Compute the baseline inside `compute` on the same data, as above, rather than against a fixed full-data global: each replicate then compares like with like.
 - Useful contrast statistics: difference or ratio between two groups; trend slope; for a per-period report, the latest period's value or its change from the previous period; Spearman correlation with the baseline ranking (baseline = 1 by construction); number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision).
-- Relative change (Δ rel) is not meaningful for contrasts that can be near zero or change sign; the engine leaves it blank for `kind="statistic"`.
+- A correct fork can leave a statistic such as a rank correlation exactly unchanged, so the engine does not flag identical results as possible no-ops for `kind="statistic"`.
+- Relative change (Δ rel) is not meaningful for contrasts that can be near zero or change sign; the engine leaves it blank for `kind="statistic"` unless you pass `relative=True` (sensible for bounded statistics such as a survival probability).
