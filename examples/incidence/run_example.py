@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""
+Worked example: annual incidence of a chronic disease from routine data.
+
+Metric: new cases in 2024 per 1,000 person-years.
+Forks: washout length, people with insufficient lookback, prevalent cases in the
+denominator, case confirmation (1 vs 2 diagnoses), and denominator type.
+
+Synthetic data (seeded) contain the traps routine data usually have:
+recurring diagnosis records for prevalent cases, one-off "rule-out" codes that
+never recur, staggered enrolment, and diagnosis data that end mid-2025.
+Run:  python run_example.py [--out report]
+"""
+import argparse
+import os
+import sys
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "scripts"))
+from fork_engine import rank_markdown, run_forks, to_markdown  # noqa: E402
+
+Y0, Y1 = pd.Timestamp("2024-01-01"), pd.Timestamp("2025-01-01")
+DX_END = pd.Timestamp("2025-06-30")
+
+
+def synthetic(n=30000, seed=11):
+    rng = np.random.default_rng(seed)
+    start = pd.Timestamp("2015-01-01") + pd.to_timedelta(rng.integers(0, 365 * 10, n), "D")
+    leave = rng.random(n) < 0.06
+    end = np.where(leave, start + pd.to_timedelta(rng.integers(200, 3000, n), "D"), DX_END)
+    end = pd.Series(pd.to_datetime(end)).clip(upper=DX_END).to_numpy()
+    people = pd.DataFrame({"pid": np.arange(n), "cov_start": start, "cov_end": end})
+    dx = []
+    for pid, s, e in people.itertuples(index=False):
+        t = s
+        # true onset: 6 per 1,000 per year
+        # 4% already ill at enrolment (first record shortly after joining); others: onset 6 per 1,000 per year
+        if rng.random() < 0.04:
+            onset = s + pd.Timedelta(days=int(rng.integers(0, 400)))
+        else:
+            onset = s + pd.Timedelta(days=int(min(rng.exponential(365 / 0.006), 40000)))
+        if onset < e:
+            d = onset
+            while d < e:
+                dx.append((pid, d))
+                d = d + pd.Timedelta(days=int(rng.integers(120, 420)))  # follow-up visits recur
+                if rng.random() < 0.15:
+                    break
+        # one-off rule-out codes: 4 per 1,000 per year, never recur
+        while True:
+            t = t + pd.Timedelta(days=int(min(rng.exponential(365 / 0.004), 40000)))
+            if t >= e:
+                break
+            dx.append((pid, t))
+    return people, pd.DataFrame(dx, columns=["pid", "date"]).sort_values(["pid", "date"])
+
+
+FORKS = {
+    "washout_years": {"options": [2, 0, 1, 5],
+                      "description": "Years without a diagnosis required before a 2024 diagnosis counts as new"},
+    "short_lookback": {"options": ["exclude", "include"],
+                       "description": "People enrolled for less than the washout: exclude vs treat as having no history"},
+    "prevalent_in_den": {"options": ["exclude", "keep"],
+                         "description": "Prevalent cases (diagnosed in washout): removed from person-time vs kept"},
+    "case_def": {"options": ["1dx", "2dx", "2dx_730"],
+                 "description": "Case = one diagnosis vs confirmed by a second diagnosis within 365 / 730 days"},
+    "denominator": {"options": ["person_time", "midyear_pop"],
+                    "description": "Person-years at risk vs population covered on 1 July"},
+}
+
+
+def compute(data, cfg):
+    people, dx = data
+    w = pd.DateOffset(years=cfg["washout_years"])
+    look_start = Y0 - w
+    p = people[(people.cov_start < Y1) & (people.cov_end >= Y0)].copy()
+    if cfg["short_lookback"] == "exclude" and cfg["washout_years"] > 0:
+        p = p[p.cov_start <= look_start]
+    d = dx[dx.pid.isin(p.pid)]
+    prior = set(d[(d.date >= look_start) & (d.date < Y0)].pid) if cfg["washout_years"] > 0 else set()
+    in_year = d[(d.date >= Y0) & (d.date < Y1) & ~d.pid.isin(prior)]
+    first = in_year.groupby("pid").date.min()
+    if cfg["case_def"].startswith("2dx"):
+        win = 730 if cfg["case_def"].endswith("730") else 365
+        nxt = d.merge(first.rename("first").reset_index(), on="pid")
+        ok = nxt[(nxt.date > nxt["first"]) & (nxt.date <= nxt["first"] + pd.Timedelta(days=win))].pid.unique()
+        first = first[first.index.isin(ok)]
+    p["prevalent"] = p.pid.isin(prior)
+    if cfg["prevalent_in_den"] == "exclude":
+        p = p[~p.prevalent]
+    p = p.merge(first.rename("onset").reset_index(), on="pid", how="left")
+    cases = int(p.onset.notna().sum())
+    if cfg["denominator"] == "person_time":
+        s = p.cov_start.clip(lower=Y0)
+        e = p.cov_end.clip(upper=Y1)
+        e = e.where(p.onset.isna(), np.minimum(e, p.onset))
+        den = float(((e - s).dt.days.clip(lower=0)).sum() / 365.25)
+    else:
+        mid = pd.Timestamp("2024-07-01")
+        den = float(((p.cov_start <= mid) & (p.cov_end >= mid)).sum())
+    return {"numerator": cases, "denominator": den, "prevalent_found": len(prior)}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    data = synthetic()
+    res = run_forks(data, compute, FORKS, grid=["washout_years", "case_def"], kind="rate")
+    md = to_markdown(res, FORKS, "Incidence 2024 per 1,000 person-years: definition sensitivity",
+                     rate_scale=1000, rate_unit="per 1,000 PY", materiality=0.5 / 1000)
+    md += "\n\n" + rank_markdown(res, scale=1000, unit="per 1,000 PY")
+    md += "\n\nTrue simulated onset rate: 6.0 per 1,000 PY (plus 4.0 per 1,000 PY one-off rule-out codes)."
+    print(md)
+    if a.out:
+        open(a.out + ".md", "w").write(md + "\n")
+        res.to_csv(a.out + ".csv", index=False)
+
+
+if __name__ == "__main__":
+    main()
