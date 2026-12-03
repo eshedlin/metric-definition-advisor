@@ -2,8 +2,15 @@
 
 ```bash
 pip install lifetimes            # ships the CDNOW transaction data
-python run_example.py 1000 out_repeat
+python run_example.py 1000 output
 ```
+
+## Outputs of this run
+
+- [Reader's report](output/reader_report.md): the findings in plain language, as the skill now delivers them.
+- Technical package from `report_bundle`: [report.md](output/report.md), [forest plot](output/forest.png), [decision tree](output/tree.png) and [full table](output/full_table.md).
+
+Generated with the current engine; rerunning the command above reproduces them (seeded).
 
 Real transactions of 23,570 customers who first bought at the online music store CDNOW in January to March 1997, followed to June 1998. The metric: the share of new customers who buy again within 90 days.
 

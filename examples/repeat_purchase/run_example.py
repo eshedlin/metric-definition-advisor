@@ -116,6 +116,30 @@ FORKS = {
                                     "note": "How much the dollar figure depends on the other decisions was not examined: that needs a run with repeat spend as the metric and a dollar materiality."}}},
 }
 
+# Basis and certainty of each recommendation, judged from the reason given for it, not from the
+# results. They were added when the examples were updated to the current skill, after an earlier
+# run, so unlike the reasons they were not written before any result was seen.
+def _add_meta(recs, meta):
+    for f, m in meta.items():
+        for p, r in recs[f].items():
+            b, c = m[p] if isinstance(m, dict) else m
+            r.setdefault("basis", b)
+            r.setdefault("certainty", c)
+
+META = {
+    "window": {"marketing": ("assumption: the campaign horizon, to confirm with the owner", "moderate"),
+               "finance": ("logic: fit to the purpose", "moderate")},
+    "same_day": ("assumption: same-day records are one visit", "moderate"),
+    "event": ("logic: definition of a purchase", "high"),
+    "time_zero": ("logic: equal time for every customer", "high"),
+    "boundary": ("convention: the wording of the metric", "high"),
+    "cohort": ("logic: the whole cohort available", "high"),
+    "large_first": ("assumption: no evidence of resellers", "moderate"),
+    "aggregation": ("logic: fit to the purpose", "high"),
+    "unit": ("logic: fit to the purpose", "high"),
+}
+_add_meta({k: v["recommend"] for k, v in FORKS.items()}, META)
+
 PURPOSES = {"marketing": "measuring re-engagement of new customers", "finance": "revenue planning"}
 FH01 = ("Fader, P. S., & Hardie, B. G. S. (2001). Forecasting repeat sales at CDNOW: A case study. "
         "*Interfaces, 31*(3, Suppl.), S94-S107. https://doi.org/10.1287/inte.31.3s.94.9683")

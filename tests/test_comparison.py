@@ -163,3 +163,13 @@ def test_comparison_section_lines():
     assert "1 other units" in md and "1 units have a value under the reference" in md
     assert "too few" in comparison_section({"n_units": 3, "spearman": np.nan, "quartile_moves": np.nan,
                                             "top_entries": np.nan, "n_dropped": 0})
+
+
+def test_warns_on_recommendation_without_basis_or_certainty(tmp_path):
+    pytest.importorskip("matplotlib")
+    forks = {"f": {"options": [0, 1], "question": "F?", "dimension": "population",
+                   "recommend": {"p": {"option": 1, "why": "w"}}}}
+    res = run_forks(None, lambda d, cfg: {"value": 0.5 * cfg["f"]}, forks, kind="statistic")
+    out = report_bundle(None, lambda d, cfg: {"value": 0.5 * cfg["f"]}, forks, res, str(tmp_path), "T",
+                        materiality=1.0, purposes={"p": "P"}, materiality_note="n")
+    assert any("without basis or certainty: f" in w for w in out["warnings"])

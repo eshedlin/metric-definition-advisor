@@ -1,8 +1,15 @@
 # Worked example: monthly customer churn
 
 ```bash
-python run_example.py --bootstrap 100 --out churn_report
+python run_example.py --bootstrap 100 --report output
 ```
+
+## Outputs of this run
+
+- [Reader's report](output/reader_report.md): the findings in plain language, as the skill now delivers them.
+- Technical package from `report_bundle`: [report.md](output/report.md), [forest plot](output/forest.png), [decision tree](output/tree.png) and [full table](output/full_table.md).
+
+Generated with the current engine; rerunning the command above reproduces them (seeded).
 
 Synthetic activity logs (seeded) with steady users, seasonal users with long natural gaps, and true leavers.
 

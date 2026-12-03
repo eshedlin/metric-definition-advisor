@@ -1,8 +1,15 @@
 # Worked example: incidence from routine data
 
 ```bash
-python run_example.py --bootstrap 200 --out incidence_report
+python run_example.py --bootstrap 200 --report output
 ```
+
+## Outputs of this run
+
+- [Reader's report](output/reader_report.md): the findings in plain language, as the skill now delivers them.
+- Technical package from `report_bundle`: [report.md](output/report.md), [forest plot](output/forest.png), [decision tree](output/tree.png) and [full table](output/full_table.md).
+
+Generated with the current engine; rerunning the command above reproduces them (seeded).
 
 Synthetic data (seeded). True onset rate: 6.0 per 1,000 person-years, plus 4.0 per 1,000 PY one-off "rule-out" codes that never recur. 4% of people are already ill when they enrol, and ill people have a follow-up record every 120–420 days (15% stop after each visit). Diagnosis records run to the end of 2026, so confirmation windows for 2024 cases are not cut by the data end; they can still be cut by an individual's coverage ending (1 person under the 365-day and 2 under the 730-day definition in the baseline population, reported as the diagnostic `unconfirmed_cut_by_coverage_end`).
 

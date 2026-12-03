@@ -6,6 +6,8 @@ Most wrong numbers are not coding bugs. They are decisions nobody made on purpos
 
 ## What you get
 
+Two deliverables: a short **reader's report** in plain language (the finding first, two or three charts, a table of what was chosen and why, what the data cannot answer, the recommended definition), and the **technical package** behind it, described below. See [an example reader's report](examples/noshow_neighbourhoods/output/reader_report.md).
+
 **1. The bottom line.** For each purpose, the recommended definition, every way it differs from the reference definition, its number with a CI, and how many decisions really change the result.
 
 **2. The reasoning behind every decision that matters.** The numbers show what each choice costs; they never decide which option is right. For each decision the report shows what every option actually measures, when it is the right choice, what you give up with it, and the recommendation for each purpose with its reasons and the established convention. The rationale is written before the results are computed, so it cannot be fitted to the numbers.
@@ -42,7 +44,7 @@ SKILL.md                         workflow the model follows
 references/framework.md          11 fork dimensions, cross-cutting issues, the mathematics of forks
 references/domains/catalog.md    key forks by metric family (health, business, education/social)
 references/sensitivity-pattern.md how to quantify forks on real data
-references/output-template.md    decision report structure
+references/output-template.md    reader's report and technical package structure
 scripts/fork_engine.py           engine: sensitivity, bootstrap, decision report, forest plot, decision tree
 tests/                           pytest suite, incl. hand-computed known answers
 examples/incidence/              washout, lookback, case confirmation (synthetic)
@@ -50,7 +52,10 @@ examples/churn/                  inactivity threshold, churn month, returners (s
 examples/readmission/            transfers, competing death, censoring, grain (synthetic; CLI on any admissions file)
 examples/repeat_purchase/        real data (CDNOW): repeat purchase rate, rationale, inventory, two purposes
 examples/diabetes_readmission/   real data (UCI, 130 US hospitals): 30-day readmission, three purposes
+examples/noshow_neighbourhoods/  real data (Vitória, Brazil): no-show rate to compare neighbourhoods; comparison helpers, EN + HE
 ```
+
+Every example folder has an `output/` folder with the results of its run: a plain-language **reader's report** (`reader_report.md`, the deliverable) and the **technical package** from `report_bundle` (`report.md`, `forest.png`, `tree.png`, `full_table.md`, and `ranks.png` for a comparison).
 
 ## Install
 
@@ -114,7 +119,7 @@ Run the examples and tests:
 pip install -r requirements-dev.txt
 pytest -q
 python examples/incidence/run_example.py --bootstrap 200 --report out_incidence       # a few minutes
-python examples/churn/run_example.py --bootstrap 100 --report out_churn --lang he     # ~15 min
+python examples/churn/run_example.py --bootstrap 100 --report out_churn --lang he     # ~10 min
 python examples/readmission/make_synthetic_admissions.py --out adm.csv
 python examples/readmission/readmission_sensitivity.py adm.csv --status-col discharge_status \
     --planned-col planned --death-col death_date --bootstrap 100 --materiality 1 --report out_readm   # ~8 min
@@ -122,6 +127,8 @@ pip install lifetimes   # ships the CDNOW data
 python examples/repeat_purchase/run_example.py 1000 out_repeat                         # ~10 min
 # download diabetic_data.csv from the UCI page linked in examples/diabetes_readmission/README.md
 python examples/diabetes_readmission/run_example.py diabetic_data.csv 1000 out_diabetes  # ~25 min
+# download KaggleV2-May-2016.csv from the Kaggle page linked in examples/noshow_neighbourhoods/README.md
+python examples/noshow_neighbourhoods/run_example.py KaggleV2-May-2016.csv 1000 out_noshow   # ~12 min
 ```
 
 ## Principles
@@ -137,7 +144,7 @@ python examples/diabetes_readmission/run_example.py diabetic_data.csv 1000 out_d
 - Analytic CIs assume independent units; use the built-in cluster bootstrap for clustered data.
 - Sensitivity shows how much a number moves under each definition, not which definition is closer to the truth. That needs validation evidence or design logic, which the skill asks for explicitly.
 - The catalog is a checklist, not a standard. Conventions differ by country, data source and guideline version; verify against the current source you need to match.
-- Except for the CDNOW and diabetes examples, example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
+- Except for the CDNOW, diabetes and no-show examples, example data are synthetic and only illustrate mechanisms. The magnitudes in your data will differ.
 
 ## Contributing
 

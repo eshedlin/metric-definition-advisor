@@ -1075,6 +1075,11 @@ def _other_unit(e, u):
     return f"{_plain(e, _pct_unit(u))} ({u})" if _pct_unit(u) else f"{_plain(e)} {u}"
 
 
+def _arrow(lang: str) -> str:
+    """An arrow that points in the reading direction (arrows are not mirrored in right-to-left text)."""
+    return "\u2190" if lang == "he" else "\u2192"
+
+
 def _qa(q, a):
     return f"{q} {a}" if str(q).rstrip().endswith("?") else f"{q}: {a}"
 
@@ -1721,7 +1726,7 @@ def forest_plot(res: pd.DataFrame, forks: dict, path: str, materiality: float | 
     ax.set_yticks(range(len(rk)))
     import textwrap
     ax.set_yticklabels(["\n".join(_rtl(x) for x in textwrap.wrap(
-                            f"{q} \u2192 {a}" + (f" ({T['approx']})" if _mark_approx(forks, f_, a, T) else ""), 46))
+                            f"{q} {_arrow(lang)} {a}" + (f" ({T['approx']})" if _mark_approx(forks, f_, a, T) else ""), 46))
                         for q, a, f_ in zip(rk.question, rk.alternative, rk.fork)], fontsize=8.5, color=_C["text"])
     ax.set_ylim(-0.7, len(rk) - 0.3)
     lg = T["lg"]
@@ -1840,7 +1845,7 @@ def tree_plot(tree: dict, forks: dict, path: str, lang: str = "en", scale: float
             if off_h and _matches(n, cfg_h) and rv is not None and not _isnan(rv[0]):
                 ru = rv[3]
                 v = _other_unit(rv[0], ru) if ru and ru != tree.get("base_unit") else _num(rv[0], scale, pct)
-                side.append((f"→ {T['rec_arrow']}: {v}", col_h))
+                side.append((f"{_arrow(lang)} {T['rec_arrow']}: {v}", col_h))
         if is_ref:
             side.append((T["ref_mark"], "#5f5e5a"))
         for k_s, (txt, col_s) in enumerate(side):
@@ -2337,6 +2342,11 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
             dflt = [f for f in forks if _recommend(forks, f, k)[0] is None]
             if dflt:
                 warnings.append(f"no recommendation for purpose {k!r} on: " + ", ".join(dflt))
+            nometa = [f for f in forks if _recommend(forks, f, k)[0] is not None
+                      and not (isinstance(forks[f]["recommend"][k], dict)
+                               and all(forks[f]["recommend"][k].get(x) for x in ("basis", "certainty")))]
+            if nometa:
+                warnings.append(f"recommendations for purpose {k!r} without basis or certainty: " + ", ".join(nometa))
     tr = _untranslated(forks, purposes, inventory, lang)
     if tr:
         warnings.append(f"{len(tr)} text fields have no {lang!r} text and are shown as written: "

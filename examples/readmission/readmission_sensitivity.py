@@ -150,6 +150,30 @@ RATIONALE = {
     "boundary": dict(recommend={"quality": {"option": "le", "why": "Matches 'within 30 days'."},
                                 "burden": {"option": "le", "why": "Same."}}),
 }
+# Basis and certainty of each recommendation, judged from the reason given for it, not from the
+# results. They were added when the examples were updated to the current skill, after an earlier
+# run, so unlike the reasons they were not written before any result was seen.
+def _add_meta(recs, meta):
+    for f, m in meta.items():
+        for p, r in recs[f].items():
+            b, c = m[p] if isinstance(m, dict) else m
+            r.setdefault("basis", b)
+            r.setdefault("certainty", c)
+
+META = {
+    "unit": ("logic: fit to the purpose", "high"),
+    "chain_transfers": ("logic and convention: one episode of care", "high"),
+    "anchor": ("convention: readmission is defined after discharge", "high"),
+    "readmit_type": {"quality": ("convention (Horwitz et al., 2014)", "high"), "burden": ("logic: fit to the purpose", "high")},
+    "readmit_can_be_index": ("convention (Horwitz et al., 2014)", "high"),
+    "exclude_inhosp_death": ("logic: only live discharges are at risk", "high"),
+    "exclude_ama": ("convention and logic, depending on the purpose", "moderate"),
+    "post_discharge_death": ("convention (framework §3.6)", "moderate"),
+    "censor_end": ("logic: complete follow-up", "high"),
+    "boundary": ("convention: the wording of the metric", "high"),
+}
+_add_meta({k: v["recommend"] for k, v in RATIONALE.items()}, META)
+
 for _k, _v in RATIONALE.items():
     FORKS[_k].update(_v)
 

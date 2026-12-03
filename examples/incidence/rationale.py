@@ -108,3 +108,21 @@ INVENTORY = [
  {"dimension": "small_numbers", "question": t("Small numbers", "מספרים קטנים"), "status": "not_relevant",
   "reason": t("about 150 cases; no subgroup reporting", "כ-150 מקרים; אין דיווח לפי תת-קבוצות")},
 ]
+
+# Basis and certainty of each recommendation, judged from the reason given for it, not from the
+# results. They were added when the examples were updated to the current skill, after an earlier
+# run, so unlike the reasons they were not written before any result was seen.
+def _add_meta(recs, meta):
+    for f, m in meta.items():
+        for p, r in recs[f].items():
+            b, c = m[p] if isinstance(m, dict) else m
+            r.setdefault("basis", b)
+            r.setdefault("certainty", c)
+
+META = {
+    "washout_years": (t("the visit pattern of the disease (design)", "דפוס הביקורים במחלה (תכנון)"), t("moderate", "בינונית")),
+    "short_lookback": (t("logic: definition of a new case", "היגיון: הגדרה של מקרה חדש"), t("high", "גבוהה")),
+    "prevalent_in_den": (t("logic: definition of the population at risk", "היגיון: הגדרת האוכלוסייה בסיכון"), t("high", "גבוהה")),
+    "denominator": (t("logic: fit to the purpose", "היגיון: התאמה למטרה"), t("high", "גבוהה")),
+}
+_add_meta({k: v["recommend"] for k, v in R.items()}, META)

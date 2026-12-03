@@ -79,3 +79,21 @@ INVENTORY = [
  {"dimension": "outliers", "question": t("Outliers", "ערכים חריגים"), "status": "not_relevant", "reason": t("a binary outcome", "תוצאה בינארית")},
  {"dimension": "small_numbers", "question": t("Small numbers", "מספרים קטנים"), "status": "not_relevant", "reason": t("thousands of customers", "אלפי לקוחות")},
 ]
+
+# Basis and certainty of each recommendation, judged from the reason given for it, not from the
+# results. They were added when the examples were updated to the current skill, after an earlier
+# run, so unlike the reasons they were not written before any result was seen.
+def _add_meta(recs, meta):
+    for f, m in meta.items():
+        for p, r in recs[f].items():
+            b, c = m[p] if isinstance(m, dict) else m
+            r.setdefault("basis", b)
+            r.setdefault("certainty", c)
+
+META = {
+    "threshold_days": (t("assumption about how long seasonal customers stay silent", "הנחה על משך השקט של לקוחות עונתיים"), t("moderate", "בינונית")),
+    "churn_date": (t("logic: fit to the purpose", "היגיון: התאמה למטרה"), t("high", "גבוהה")),
+    "include_new": (t("logic: fit to the purpose", "היגיון: התאמה למטרה"), t("high", "גבוהה")),
+    "returners": (t("logic: timeliness of the purpose", "היגיון: לוח הזמנים של המטרה"), t("high", "גבוהה")),
+}
+_add_meta({k: v["recommend"] for k, v in R.items()}, META)

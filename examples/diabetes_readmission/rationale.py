@@ -114,3 +114,32 @@ INVENTORY = [
  {"dimension": "small_numbers", "question": "Small cells", "status": "not_relevant",
   "reason": "about 100,000 admissions; no subgroup reporting", "direction": ""},
 ]
+
+# Basis and certainty of each recommendation, judged from the reason given for it, not from the
+# results. They were added when the examples were updated to the current skill, after an earlier
+# run, so unlike the reasons they were not written before any result was seen.
+def _add_meta(recs, meta):
+    for f, m in meta.items():
+        for p, r in recs[f].items():
+            b, c = m[p] if isinstance(m, dict) else m
+            r.setdefault("basis", b)
+            r.setdefault("certainty", c)
+
+META = {
+    "unit": ("logic: fit to the purpose", "high"),
+    "readmit_type": {"burden": ("logic: fit to the purpose", "high"),
+                     "quality": ("convention (hospital-wide measure), applied through an approximate planned flag", "low"),
+                     "risk": ("logic, applied through an approximate planned flag", "low")},
+    "readmit_as_index": ("convention (hospital-wide measure)", "high"),
+    "exclude_expired": ("logic and convention (hospital-wide measure)", "high"),
+    "exclude_hospice": ("logic: fit to the purpose", "moderate"),
+    "exclude_transfer_out": ("logic: one episode of care", "high"),
+    "exclude_transfer_in": ("logic", "moderate"),
+    "exclude_ama": {"burden": ("logic", "moderate"), "quality": ("convention (hospital-wide measure)", "moderate"),
+                    "risk": ("logic", "moderate")},
+    "exclude_elective_index": ("logic", "moderate"),
+    "exclude_psych_obst": ("convention: usually measured separately", "moderate"),
+    "unknown_discharge": ("assumption: no evidence these differ", "low"),
+    "outcome": ("convention: the standard window", "high"),
+}
+_add_meta({k: v["recommend"] for k, v in R.items()}, META)

@@ -5,8 +5,15 @@
 #    https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008
 #    and unzip diabetic_data.csv
 # 2. Run (about 25 minutes with 1,000 bootstrap resamples; use 50 for a quick look):
-python run_example.py path/to/diabetic_data.csv 1000 out_diabetes
+python run_example.py path/to/diabetic_data.csv 1000 output
 ```
+
+## Outputs of this run
+
+- [Reader's report](output/reader_report.md): the findings in plain language, as the skill now delivers them.
+- Technical package from `report_bundle`: [report.md](output/report.md), [forest plot](output/forest.png), [decision tree](output/tree.png) and [full table](output/full_table.md).
+
+Generated with the current engine; rerunning the command above reproduces them (seeded).
 
 The data: 101,766 inpatient encounters of 71,518 patients with diabetes in 130 US hospitals, 1999 to 2008. The data provider kept only stays of 1 to 14 days with a diabetes diagnosis, laboratory tests and medications (Strack et al., 2014), and supplies the readmission as a precomputed flag ("within 30 days", "after 30 days", "no"). There are no dates and no hospital identifier, so some decisions can only be approximated or cannot be checked; the report lists them.
 
