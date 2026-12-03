@@ -1537,9 +1537,29 @@ def tree_markdown(tree: dict, forks: dict, lang: str = "en", scale: float = 1.0,
 _HEB = __import__("re").compile(r"[֐-׿]")
 
 
+_NATIVE_BIDI = []
+
+
+def _native_bidi() -> bool:
+    """True if matplotlib lays out right-to-left text itself (3.11 and later). Decided by
+    version once per process; override with the environment variable MDA_NATIVE_BIDI=0 or 1."""
+    if not _NATIVE_BIDI:
+        import os
+        env = os.environ.get("MDA_NATIVE_BIDI")
+        if env in ("0", "1"):
+            _NATIVE_BIDI.append(env == "1")
+        else:
+            import matplotlib
+            major, minor = (int(x) for x in matplotlib.__version__.split(".")[:2])
+            _NATIVE_BIDI.append((major, minor) >= (3, 11))
+    return _NATIVE_BIDI[0]
+
+
 def _rtl(s: str) -> str:
-    """Visual order for right-to-left text in matplotlib (uses python-bidi if installed)."""
-    if not _HEB.search(s):
+    """Visual order for right-to-left text in matplotlib: nothing to do when matplotlib
+    handles bidirectional text itself (3.11+); otherwise python-bidi if installed, else a
+    built-in fallback."""
+    if not _HEB.search(s) or _native_bidi():
         return s
     try:
         from bidi.algorithm import get_display

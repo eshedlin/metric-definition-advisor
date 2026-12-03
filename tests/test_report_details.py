@@ -136,8 +136,10 @@ def test_inventory_list_dimension_accepted():
     assert "coverage" not in check_inventory(FORKS, [{"dimension": ["coverage", "lookback"], "status": "not_tested"}])
 
 
-def test_rtl_neutrals_follow_paragraph_direction():
+def test_rtl_neutrals_follow_paragraph_direction(monkeypatch):
     import builtins
+    import fork_engine
+    monkeypatch.setattr(fork_engine, "_NATIVE_BIDI", [False])
     real = builtins.__import__
 
     def no_bidi(name, *a, **k):
@@ -290,3 +292,9 @@ def test_bound_rounding_to_zero_keeps_its_sign_and_approx_not_doubled():
     f = {"x": {"status": "approximated"}}
     assert not _mark_approx(f, "x", "unplanned only (approximate)", _TXT["en"])
     assert _mark_approx(f, "x", "no", _TXT["en"])
+
+
+def test_rtl_is_identity_when_matplotlib_handles_bidi(monkeypatch):
+    import fork_engine
+    monkeypatch.setattr(fork_engine, "_NATIVE_BIDI", [True])
+    assert _rtl("שלום (עולם) 2016") == "שלום (עולם) 2016"

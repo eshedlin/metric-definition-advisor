@@ -78,7 +78,9 @@ def test_plots_and_bundle(res, tmp_path):
     assert "![](tree.png)" in open(paths["report"]).read()
 
 
-def test_rtl_fallback_mirrors_brackets():
+def test_rtl_fallback_mirrors_brackets(monkeypatch):
+    import fork_engine
+    monkeypatch.setattr(fork_engine, "_NATIVE_BIDI", [False])
     v = _rtl("מטופלים (חזר) 12%")
     assert v.startswith("12%") and "(רזח)" in v
 
