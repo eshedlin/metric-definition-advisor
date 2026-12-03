@@ -138,3 +138,40 @@ Rules:
 - Useful contrast statistics: difference or ratio between two groups; trend slope; for a per-period report, the latest period's value or its change from the previous period; Spearman correlation with the baseline ranking (baseline = 1 by construction); number of units changing quartile or crossing a benchmark. Apply materiality to the contrast (e.g. the smallest gap that would change a decision).
 - A correct fork can leave a statistic such as a rank correlation exactly unchanged, so the engine does not flag identical results as possible no-ops for `kind="statistic"`.
 - Relative change (Δ rel) is not meaningful for contrasts that can be near zero or change sign; the engine leaves it blank for `kind="statistic"` unless you pass `relative=True` (sensible for bounded statistics such as a survival probability).
+
+### Comparison helpers in the engine
+The quantities that make a comparison readable are built in; pass them to `report_bundle(..., comparison=...)` and the report gets a section right after the bottom line plus `ranks.png`:
+
+```python
+def gaps(data, cfg):                 # each unit's gap from the overall value, under one definition
+    d = prepare(data, cfg)
+    return (d.groupby("unit").y.mean() - d.y.mean()).reindex(UNITS).dropna()
+
+def rates(data, cfg):                # each unit's own value, for the ranking
+    d = prepare(data, cfg)
+    return d.groupby("unit").y.mean().reindex(UNITS).dropna()
+
+# records the option removes from what the reference keeps (here the reference keeps all rows);
+# if the reference itself drops records, also give "remove" so that it draws only among kept records
+removed_per_unit = prepare(data, BASE_CFG).query("lead == 0").groupby("unit").size()
+
+comparison = {                       # every function takes (data, cfg)
+    "per_unit": gaps,                                     # required
+    "values": rates,
+    "purpose": "compare",                                 # whose recommended definition vs the reference
+    "floors": {"same_day": ("drop", removed_per_unit)},   # option, and records it removes vs the reference
+    "unit_col": "unit",                                   # per unit (a Series): removed at random within units
+    "scale": 100, "unit": "pp",                           # display of the shift
+    "value_scale": 100, "value_unit": "%",                # display of the values in the ranking chart
+    "overall": lambda d, cfg: prepare(d, cfg).y.mean(),   # dashed lines on the chart
+    "title": "The 10 units with the highest rate, before and after",
+}
+```
+- `unit_shift(ref, alt)`: mean absolute change of the per-unit gaps; a decision that moves every unit equally gives 0. Use it as `compute`'s value for the comparison purpose, with the reference computed inside `compute` on the same data or replicate: `return {"value": 100 * unit_shift(gaps(data, BASE_CFG), gaps(data, cfg))}` with `kind="statistic"`. `res` is then already in pp: pass `scale=1`, `unit="pp"` and m in pp to `report_bundle`; the comparison dict's `"scale": 100` applies only to its own raw shifts.
+- `placebo_floor(data, per_unit, n_remove)`: the shift produced by removing the same number of records **at random**; the null is "the removed records behave like the others". Any removal moves the units somewhat, if only by noise. Pass `n_remove` as a Series of records removed per unit (with `unit_col`) so that records are removed at random **within each unit**: a decision that takes records mostly from a few units thins them, which adds noise by itself, and removing the same total anywhere understates that (in the toy test the floor was more than twice as high within units; the size depends on the data). A decision changes the comparison beyond chance only if its shift is above the upper end of the chance range; the report gives the ratio to that upper end (above 1 = beyond chance). For decisions that remove records, a shift within the chance range does not change the comparison, whatever its class; a shift beyond chance changes it only if it is also material (its class, or a point change of at least m). The counts must be what the option removes compared with the reference; when the reference is the option that removes records, the placebo does not apply. It measures only noise within this sample, not uncertainty about the population.
+- `units_lost(ref, alt)`: units that have a value under the reference and none under the alternative. `unit_shift` and the ranking ignore them, so the report lists them and warns.
+- `rank_change(ref, alt)`: Spearman correlation of the two rankings, units changing quartile, units entering the top quartile (as many leave it). Quartiles are cut on ranks, so with many tied values some moves are artefacts.
+- `rank_table` and `rank_plot`: every unit in the top under either definition (so units that leave the top are shown), with value and rank under each, as a dumbbell chart.
+
+**A mean absolute shift is biased upward under the bootstrap**: resampling noise always adds a positive amount, so its percentile CI can sit entirely above the point estimate. For any statistic whose point lies outside its CI, the engine assigns a class only when both the percentile CI and the basic CI (the percentile CI reflected about the point, which corrects that bias) lie on the same side of the materiality (e.g. 0.54 with CI 0.56 to 0.75 against m = 1 is negligible). It leaves the rest indeterminate, including a CI of zero width, and says so in the Uncertainty line. For decisions that remove records, the placebo check is the better yardstick.
+

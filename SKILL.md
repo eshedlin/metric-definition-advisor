@@ -8,7 +8,7 @@ description: Use when defining, comparing or auditing a research or analytics me
 Most wrong metrics are not coding bugs. They are definitional decisions nobody made on purpose.
 This skill turns a metric into explicit **decision forks**, shows **how much each fork moves the number**, and recommends a definition **justified by the purpose of the metric**, not by habit.
 
-**What you deliver**: a decision report that opens with the bottom line (the recommended definition for each purpose with its number, what it changes from the reference, how many decisions really change the result), then a rationale card for each decision that matters, a decision tree of how they combine, the decisions that can be settled by convention, what the data cannot check, and an inventory of every decision considered. Methods and tables go to an appendix.
+**What you deliver**: a plain-language reader's report, finding first: the recommended definition for each purpose with its number, the decisions that really change it and why, what the data cannot check. The engine's decision package (bottom line, rationale cards, decision tree, inventory, full tables) is attached as the appendix; see `references/output-template.md`, "Two deliverables".
 
 There is no universally "correct" definition. The right one depends on the **estimand**: what the number is supposed to mean and what decision it will feed. Every recommendation must be traced back to that.
 
@@ -56,7 +56,7 @@ Establish:
 
 **Materiality when the user gives none**: prefer an external anchor (the gap between providers or groups being compared, a target, the usual year-on-year change), and pass the reason as `materiality_note` (the report prints it; label an assumption as an assumption). Only as a last resort use the reference CI half-width, labelled as a precision-based fallback, and also report each fork's relative change, because with very large data the half-width approaches zero and every fork would look material.
 
-**Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Quantify the contrast itself (`references/sensitivity-pattern.md` §7) and apply materiality to that.
+**Comparison purposes**: when the metric exists to compare units, years or groups, a fork that shifts everyone equally leaves the comparison unchanged, and a fork that acts differently across units can reverse a ranking while the overall rate barely moves. Quantify the contrast itself (`references/sensitivity-pattern.md` §7) and apply materiality to that. Pass `comparison=` to `report_bundle` for the ranking change and a chance range (placebo) for each decision that removes records that you list in `floors` (§7).
 
 **Discrepancies** ("why do X and Y report different values?"): before enumerating forks, (1) put each source's *actual* definition side by side, fork by fork; (2) recompute both under one common definition and, where possible, under each other's definition; (3) report how much of the gap the definitions explain. The residual is not explained by definition (case-mix, real differences, coding intensity), and this skill cannot attribute it further.
 
@@ -109,6 +109,8 @@ Classes, only with a paired CI: **material** (CI entirely beyond ±m), **negligi
 ## Output
 
 Full analysis: `references/output-template.md` gives the sections, what the engine writes and what you add (the "what this number is for" paragraph, a sentence on interactions, the recommended definition in prose, the appendix). Basis and certainty come from `recommend`; write them by hand only in aggregate and planning mode. Write in the user's language; keep code, column names and formulas in English.
+
+**Two deliverables.** The engine's `report.md` is the technical package, not the report. Write a reader's report from it (output-template, "Two deliverables"): the finding first, plain language, charts drawn from the rows (the consequence of each decision that changes the result, and every decision's change against the materiality), a table of what was chosen, why and with what certainty, what the data cannot answer, and the recommended definition in one sentence per purpose. Attach the package as the appendix.
 
 ## Principles
 

@@ -527,14 +527,38 @@ def classify(delta_abs, ci_low, ci_high, materiality, has_ci=True):
         return "point >= m, uncertainty not assessed" if abs(delta_abs) >= m else ""
     tol = 1e-12 * max(1.0, abs(delta_abs))
     if delta_abs < ci_low - tol or delta_abs > ci_high + tol:
-        # percentile CIs of non-smooth statistics (quantiles of discrete data, extremes)
-        # can exclude the point estimate; no class can be trusted then
+        # The percentile CI excludes the point estimate. This happens with non-smooth
+        # statistics (quantiles of discrete data, extremes) and with biased ones, such as a
+        # mean absolute shift, whose bootstrap distribution sits above the point because
+        # resampling noise always adds a positive amount. Neither the point nor the CI can be
+        # trusted alone, so a class is assigned only when the percentile interval and the
+        # basic interval (the percentile interval reflected about the point, which corrects
+        # for that bias) both lie on the same side of the threshold.
+        if ci_high - ci_low <= tol:
+            return "indeterminate (point outside bootstrap CI)"   # degenerate: the bootstrap failed
+        # union of the percentile interval and the basic (bias-reflected) interval
+        lo2, hi2 = min(ci_low, 2 * delta_abs - ci_high), max(ci_high, 2 * delta_abs - ci_low)
+        if lo2 >= m or hi2 <= -m:
+            return "material (point outside bootstrap CI)"
+        if lo2 > -m and hi2 < m:
+            return "negligible (point outside bootstrap CI)"
         return "indeterminate (point outside bootstrap CI)"
     if ci_low >= m or ci_high <= -m:
         return "material"
     if ci_low > -m and ci_high < m:
         return "negligible"
     return "indeterminate"
+
+
+def _outside_ci(res: pd.DataFrame) -> bool:
+    """True when some compared alternative has its change outside its own paired CI."""
+    if "delta_ci_low" not in res:
+        return False
+    r = res[(res.fork != "") & (res.fork != "grid") & res.delta_abs.notna() & res.delta_ci_low.notna()]
+    if "unit" in res and isinstance(res.iloc[0].get("unit"), str):
+        r = r[r["unit"] == res.iloc[0]["unit"]]           # a different quantity is never classified
+    tol = 1e-12 * np.maximum(1.0, r.delta_abs.abs())
+    return bool(((r.delta_abs < r.delta_ci_low - tol) | (r.delta_abs > r.delta_ci_high + tol)).any())
 
 
 def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 1.0,
@@ -607,7 +631,8 @@ def to_markdown(res: pd.DataFrame, forks: dict, title: str, rate_scale: float = 
     if materiality is not None:
         L += ["", f"Materiality m = {dscale * materiality:g}{unit}. Classes use the paired CI of the change: "
                   "[material] CI entirely beyond ±m; [negligible] CI entirely within ±m; "
-                  "[indeterminate] CI overlaps ±m. Without bootstrap only point changes ≥ m are marked. "
+                  "[indeterminate] CI overlaps ±m. When the point lies outside its own CI, the class needs the "
+                  "percentile CI and the basic (bias-reflected) CI both on the same side of ±m. Without bootstrap only point changes ≥ m are marked. "
                   "Classifications near a boundary can flip with bootstrap noise: use ≥ 1000 resamples "
                   "for reported classes."]
     extra = [c for c in res.columns if c not in _CORE]
@@ -679,7 +704,7 @@ _TXT = {
         "path_rec": "Path recommended for", "off_tree": "plus recommended changes outside the tree",
         "rec_value": "recommended value",
         "or": "or", "leaf": "", "pp": "pp", "why": "Why",
-        "uncert": "Uncertainty", "per_dec": "classes are made one decision at a time and are not adjusted for the number of decisions compared",
+        "uncert": "Uncertainty", "rank_was": "rank {a} to {b}", "ref_lbl": "Reference definition", "rank_col": "Rank", "overall_lines": "Overall: {a} reference, {b} recommended", "rec_lbl": "Recommended definition", "cmp_head": "What the recommended definition does to the comparison", "cmp_rank": "Ranking: Spearman correlation with the reference ranking {rho:.2f}; {q} of {n} units change quartile; {t} enter the top quartile and as many leave it", "cmp_few": "Ranking: only {n} units with a value under both definitions, too few to compare rankings", "cmp_dropped": "{k} other units have no value under one of the definitions and are left out of the ranking", "cmp_const": "Ranking: the values are all equal under one of the definitions, so the rankings cannot be compared", "cmp_lost": "{k} units have a value under the reference but none under the recommended definition: {u}", "cmp_yes": "beyond chance", "cmp_no": "within chance", "cmp_floor_intro": "Decisions that remove records, one at a time against the reference, compared with chance: the same number of records removed at random", "cmp_dec": "Decision", "cmp_shift": "Shift", "cmp_floor": "Shift by chance (95% range)", "cmp_ratio": "Times the top of the chance range", "cmp_floor_note": "A decision changes the comparison beyond chance only if its shift is above the upper end of the chance range (ratio above 1). A shift within chance does not change the comparison, whatever its class; a shift beyond chance changes it only if it is also material.", "outside": "for some decisions the estimate lies outside its own bootstrap CI (typical of a mean absolute shift, which noise inflates); these are classed only where both the percentile CI and the bias-reflected (basic) CI fall on the same side of the materiality", "per_dec": "classes are made one decision at a time and are not adjusted for the number of decisions compared",
         "few_note": "too few clusters for reliable intervals: no CIs or classes shown",
         "negligible": "Decisions that do not change the result", "not_compared": "Different quantity (not compared)",
         "not_evaluable": "Could not be computed", "not_checkable": "Cannot be checked in these data",
@@ -732,7 +757,7 @@ _TXT = {
         "path_rec": "מסלול מומלץ עבור", "off_tree": "ועוד שינויים מומלצים מחוץ לעץ",
         "rec_value": "ערך מומלץ",
         "or": "או", "leaf": "תוצאה: ", "pp": "נק' אחוז", "why": "למה",
-        "uncert": "אי ודאות", "per_dec": "הסיווג נעשה לכל החלטה בנפרד, בלי תיקון למספר ההחלטות שהושוו",
+        "uncert": "אי ודאות", "rank_was": "ממקום {a} למקום {b}", "ref_lbl": "הגדרת הייחוס", "rank_col": "מקום בדירוג", "overall_lines": "כלל היחידות: {a} בייחוס, {b} במומלצת", "rec_lbl": "ההגדרה המומלצת", "cmp_head": "מה ההגדרה המומלצת עושה להשוואה", "cmp_rank": "דירוג: מתאם Spearman עם הדירוג בהגדרת הייחוס {rho:.2f}; {q} מתוך {n} יחידות עוברות רבעון; {t} נכנסות לרבע העליון ואותו מספר יוצאות ממנו", "cmp_few": "דירוג: רק {n} יחידות עם ערך בשתי ההגדרות, מעט מדי כדי להשוות דירוגים", "cmp_dropped": "{k} יחידות נוספות בלי ערך באחת ההגדרות ולא נכללות בדירוג", "cmp_const": "דירוג: כל הערכים שווים באחת ההגדרות, ולכן אי אפשר להשוות דירוגים", "cmp_lost": "{k} יחידות עם ערך בהגדרת הייחוס ובלי ערך בהגדרה המומלצת: {u}", "cmp_yes": "מעבר למקרה", "cmp_no": "בתוך טווח המקרה", "cmp_floor_intro": "החלטות שמוציאות רשומות, כל אחת לבד מול הייחוס, בהשוואה למקרה: הוצאה אקראית של אותו מספר רשומות", "cmp_dec": "החלטה", "cmp_shift": "הזזה", "cmp_floor": "הזזה במקרה (טווח 95%)", "cmp_ratio": "פי כמה מהקצה העליון של המקרה", "cmp_floor_note": "החלטה משנה את ההשוואה מעבר למקרה רק אם ההזזה שלה גבוהה מהקצה העליון של טווח המקרה (יחס מעל 1). הזזה בתוך טווח המקרה לא משנה את ההשוואה, יהיה הסיווג שלה אשר יהיה; הזזה מעבר למקרה משנה אותה רק אם היא גם מהותית.", "outside": "בחלק מההחלטות האומדן נמצא מחוץ לרווח הסמך שלו עצמו (אופייני לממוצע של הזזות מוחלטות, שהרעש מנפח), ולכן הן מסווגות רק כשגם רווח הסמך וגם רווח הסמך המשוקף סביב האומדן (שמתקן את ההטיה) נמצאים באותו צד של סף המהותיות", "per_dec": "הסיווג נעשה לכל החלטה בנפרד, בלי תיקון למספר ההחלטות שהושוו",
         "few_note": "מעט מדי אשכולות לרווחי סמך אמינים: לא מוצגים רווחי סמך וסיווגים",
         "negligible": "החלטות שלא משנות את התוצאה", "not_compared": "מדד אחר, לא מושווה",
         "not_evaluable": "לא ניתן לחישוב", "not_checkable": "לא ניתן לבדיקה בנתונים האלה",
@@ -922,9 +947,9 @@ def _group(r, materiality, has_dci, few):
     cls = classify(r.delta_abs, r.get("delta_ci_low"), r.get("delta_ci_high"), materiality, has_dci and not few)
     if cls == "":
         return "point_small"            # no CI and the point change is below the materiality
-    if cls == "material":
+    if cls.startswith("material"):
         return "material"
-    if cls == "negligible":
+    if cls.startswith("negligible"):
         return "negligible"
     if cls.startswith("indeterminate"):
         return "indeterminate"
@@ -1200,6 +1225,8 @@ def decision_report(res: pd.DataFrame, forks: dict, title: str, materiality: flo
                 parts.append(T["warn50"])
             if materiality is not None:
                 parts.append(T["per_dec"])
+                if _outside_ci(res):
+                    parts.append(T["outside"])
     else:
         parts = [T["analytic"] if kind not in ("ratio", "statistic") else T["no_ci"]]
     L.append(f"- **{T['uncert']}**: " + "; ".join(parts))
@@ -1946,16 +1973,314 @@ def re_latin(x):
     return not _HEB.search(x) and bool(__import__("re").search(r"[A-Za-z]{3}", x))
 
 
+# --------------------------------------------------------------------------- comparison helpers
+# For a metric whose purpose is to compare units (neighbourhoods, providers, years): how far a
+# decision moves the units relative to each other, how that compares with chance, and what it
+# does to the ranking. See references/sensitivity-pattern.md §7.
+
+def unit_shift(ref: pd.Series, alt: pd.Series) -> float:
+    """Mean absolute change, across the units both series share, of a per-unit quantity.
+    Pass each unit's gap from the overall value (unit rate minus overall rate) so that a
+    decision that moves every unit equally gives 0. Units missing (or NaN) in either series
+    are ignored: check units_lost() so that a unit a decision empties is not read as no change."""
+    r, a = ref.dropna(), alt.dropna()
+    common = r.index.intersection(a.index)
+    if not len(common):
+        return math.nan
+    return float((a[common] - r[common]).abs().mean())
+
+
+def units_lost(ref: pd.Series, alt: pd.Series) -> list:
+    """Units with a value under ref but none under alt (e.g. a decision removed all their records)."""
+    return sorted(set(ref.dropna().index) - set(alt.dropna().index), key=str)
+
+
+def rank_change(ref: pd.Series, alt: pd.Series, higher_first: bool = True) -> dict:
+    """How a decision changes a league table of per-unit values: Spearman correlation of
+    the two rankings, how many units change quartile, and how many enter the top quartile
+    (as many leave it). Quartiles are cut on ranks (ties broken by order), so with many tied
+    values some moves are artefacts. Units missing or NaN in either series are left out and
+    counted in n_dropped. higher_first: the highest value is the top (e.g. a no-show rate).
+    With fewer than 4 units nothing is computed (NaN)."""
+    r, a = ref.dropna(), alt.dropna()
+    common = r.index.intersection(a.index)
+    n_drop = len(set(ref.index) | set(alt.index)) - len(common)
+    r, a = r[common], a[common]
+    n = len(common)
+    if n < 4:
+        return {"n_units": n, "spearman": math.nan, "quartile_moves": math.nan, "top_entries": math.nan,
+                "n_dropped": n_drop}
+    sign = 1 if higher_first else -1
+    qr = pd.qcut((sign * r).rank(method="first"), 4, labels=False)
+    qa = pd.qcut((sign * a).rank(method="first"), 4, labels=False)
+    with np.errstate(all="ignore"):
+        rho = float(r.rank().corr(a.rank()))     # NaN when one ranking is constant
+    return {"n_units": n, "spearman": rho,
+            "quartile_moves": int((qr != qa).sum()), "top_entries": int(((qa == 3) & (qr != 3)).sum()),
+            "n_dropped": n_drop}
+
+
+def _drop_rows(data, rng, k):
+    keep = np.ones(len(data), bool)
+    keep[rng.choice(len(data), k, replace=False)] = False
+    return data[keep]
+
+
+def _drop_within(unit_col):
+    cache = {}
+
+    def remove(data, rng, counts):
+        if cache.get("id") != id(data):          # group positions once per data set
+            cache["id"] = id(data)
+            cache["groups"] = {u: np.asarray(ix) for u, ix in
+                               data.reset_index(drop=True).groupby(unit_col, sort=False).indices.items()}
+        keep = np.ones(len(data), bool)
+        for u, k in counts.items():
+            idx = cache["groups"].get(u)
+            if idx is None:
+                continue
+            k = int(min(k, len(idx)))
+            if k:
+                keep[rng.choice(idx, k, replace=False)] = False
+        return data[keep]
+    return remove
+
+
+def placebo_floor(data, per_unit: Callable, n_remove, reps: int = 500, seed: int = 0,
+                  level: float = 0.95, remove: Callable | None = None, unit_col: str | None = None) -> dict:
+    """Noise floor for a decision that removes records: remove the same number of records
+    at random, reps times, and measure unit_shift against the full data each time. The null
+    is "the removed records behave like the others". A decision whose shift is not above the
+    upper end of this range is not changing the comparison beyond chance.
+    n_remove: an int (removed anywhere at random), or a Series of how many records the decision
+    removes from each unit, with unit_col naming the unit column: records are then removed at
+    random within each unit. Prefer the per-unit form: a decision that takes records mostly
+    from a few units thins them, which adds noise by itself, and only this form reproduces it.
+    The counts must be what the decision removes compared with the reference definition.
+    per_unit(data) -> Series of each unit's gap from the overall value, under the reference.
+    remove(data, rng, n_remove) overrides how records are removed.
+    Returns {"mean", "low", "high", "n_remove", "reps", "within_units"}. The ends of the range
+    rest on reps x (1 - level) / 2 draws each: use reps >= 500 for a reported range."""
+    within = isinstance(n_remove, pd.Series)
+    total = int(n_remove.sum()) if within else int(n_remove)
+    if total <= 0:
+        raise ValueError("n_remove must be positive")
+    if remove is None:
+        if within:
+            if unit_col is None:
+                raise ValueError("per-unit n_remove needs unit_col")
+            remove = _drop_within(unit_col)
+        else:
+            remove = _drop_rows
+    rng = np.random.default_rng(seed)
+    ref = per_unit(data)
+    vals = np.array([unit_shift(ref, per_unit(remove(data, rng, n_remove))) for _ in range(reps)])
+    a = (1 - level) / 2 * 100
+    return {"mean": float(np.nanmean(vals)), "low": float(np.nanpercentile(vals, a)),
+            "high": float(np.nanpercentile(vals, 100 - a)), "n_remove": total, "reps": int(reps),
+            "within_units": within}
+
+
+def rank_table(ref: pd.Series, alt: pd.Series, top: int = 10, higher_first: bool = True) -> pd.DataFrame:
+    """The units in the top `top` under either definition, with value and rank under each,
+    sorted by the rank under alt (so units that left the top come last). Units missing or NaN
+    in either series are left out. Columns: unit, ref, ref_rank, alt, alt_rank."""
+    r, a = ref.dropna(), alt.dropna()
+    common = r.index.intersection(a.index)
+    r, a = r[common], a[common]
+    rr = r.rank(ascending=not higher_first, method="min").astype(int)
+    ra = a.rank(ascending=not higher_first, method="min").astype(int)
+    units = sorted(set(rr[rr <= top].index) | set(ra[ra <= top].index), key=lambda u: (ra[u], rr[u]))
+    return pd.DataFrame({"unit": units, "ref": [r[u] for u in units], "ref_rank": [rr[u] for u in units],
+                         "alt": [a[u] for u in units], "alt_rank": [ra[u] for u in units]})
+
+
+def rank_plot(table: pd.DataFrame, path: str, lang: str = "en", scale: float = 1.0, unit: str = "",
+              labels: tuple = ("reference", "recommended"), title: str | None = None,
+              reference_lines: tuple | None = None, top: int = 10) -> str:
+    """Dumbbell chart of rank_table (every unit in the top under either definition, so
+    units that leave the top are shown too): each unit's value under the reference (grey) and the
+    recommended definition (blue), its value labelled, and its rank under each in a column
+    of its own. reference_lines: optional overall values (ref, alt), drawn as dashed lines in
+    the same colours. Needs matplotlib."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    rtl = lang == "he"
+    T = _TXT[lang]
+    R = (lambda x: _rtl(x)) if rtl else (lambda x: x)
+    t = table.sort_values(["alt_rank", "ref_rank"]).iloc[::-1].reset_index(drop=True)
+    sfx = "%" if unit == "%" else (f" {unit}" if unit else "")
+    fig, ax = plt.subplots(figsize=(9, 0.48 * len(t) + 2.3), dpi=150)
+    fig.patch.set_facecolor(_C["surface"])
+    _style_axes(ax)
+    ax.grid(False)
+    y = np.arange(len(t))
+    vals = list(t.ref * scale) + list(t.alt * scale) + [v * scale for v in (reference_lines or [])]
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1.0
+    ax.set_xlim(lo - 0.06 * span, hi + 0.45 * span)    # right margin holds value labels and the rank column
+    ax.hlines(y, t.ref * scale, t.alt * scale, color=_C["grey"], lw=2, zorder=1)
+    ax.scatter(t.ref * scale, y, s=50, color=_C["grey"], zorder=2)
+    ax.scatter(t.alt * scale, y, s=70, color=_C["blue"], zorder=3)
+    for i, r in t.iterrows():
+        ax.text(max(r.alt, r.ref) * scale + 0.02 * span, i, f"{r.alt * scale:.1f}{sfx}", va="center",
+                fontsize=8.5, color=_C["text"])
+        ax.text(0.995, i, R(T["rank_was"].format(a=int(r.ref_rank), b=int(r.alt_rank))), va="center",
+                ha="right", fontsize=8.5, color=_C["text2"], transform=ax.get_yaxis_transform())
+    ax.text(0.995, len(t) - 0.35, R(T["rank_col"]), ha="right", va="bottom", fontsize=8, color=_C["text2"],
+            transform=ax.get_yaxis_transform())
+    handles = [Line2D([], [], marker="o", ls="", color=_C["grey"], label=R(labels[0])),
+               Line2D([], [], marker="o", ls="", color=_C["blue"], label=R(labels[1]))]
+    if reference_lines:
+        for v, c in zip(reference_lines, (_C["grey"], _C["blue"])):
+            ax.axvline(v * scale, color=c, lw=1, ls="--", zorder=0, ymax=len(t) / (len(t) + 0.6))
+        handles.append(Line2D([], [], ls="--", color=_C["grey_dark"],
+                              label=R(T["overall_lines"].format(a=f"{reference_lines[0] * scale:.1f}{sfx}",
+                                                                b=f"{reference_lines[1] * scale:.1f}{sfx}"))))
+    ax.set_ylim(-0.6, len(t) + 0.3)
+    ax.set_yticks(y)
+    ax.set_yticklabels([str(u) for u in t.unit], fontsize=9, color=_C["text"])
+    if rtl:
+        ax.yaxis.tick_right()
+    ax.tick_params(axis="y", length=0)
+    ax.set_xticks([])
+    ax.spines["bottom"].set_visible(False)
+    if title:
+        fig.suptitle(R(title), x=0.98 if rtl else 0.02, ha="right" if rtl else "left", fontsize=12,
+                     fontweight="bold", color=_C["text"])
+    if rtl:
+        handles = handles[::-1]          # read right to left: reference first
+    fig.tight_layout()
+    fig.subplots_adjust(top=ax.get_position().y1 - 0.4 / fig.get_figheight())   # room for the legend
+    top_ax = ax.get_position().y1
+    fig.legend(handles=handles, loc="lower right" if rtl else "lower left", ncol=len(handles), frameon=False,
+               fontsize=8.5, bbox_to_anchor=(0.98 if rtl else 0.02, top_ax + 0.01))
+    fig.savefig(path, facecolor=fig.get_facecolor())
+    plt.close(fig)
+    return path
+
+
+def comparison_section(stats: dict, floors: dict | None = None, forks: dict | None = None,
+                       lang: str = "en", scale: float = 1.0, unit: str = "", plot_path: str | None = None,
+                       shifts: dict | None = None, purpose_label: str | None = None, lost: list | None = None) -> str:
+    """Markdown section for a comparison purpose: what the recommended definition does to
+    the ranking (stats from rank_change), units it leaves without a value (lost), and each
+    record-removing decision's shift, one decision at a time against the reference
+    (shifts: {fork: value}), beside its chance range (floors: {fork: placebo_floor result})."""
+    T = _TXT[lang]
+    sfx = "%" if unit == "%" else (f" {unit}" if unit else "")
+    head = T["cmp_head"] + (f" ({purpose_label})" if purpose_label else "")
+    L = [f"## {head}", ""]
+    if stats:
+        if stats["n_units"] < 4:
+            L.append("- " + T["cmp_few"].format(n=stats["n_units"]))
+        elif _isnan(stats.get("spearman")):
+            L.append("- " + T["cmp_const"])
+        else:
+            L.append("- " + T["cmp_rank"].format(rho=stats["spearman"], q=stats["quartile_moves"],
+                                                 n=stats["n_units"], t=stats["top_entries"]))
+        other = (stats.get("n_dropped") or 0) - len(lost or [])
+        if other > 0:
+            L.append("- " + T["cmp_dropped"].format(k=other))
+    if lost:
+        L.append("- " + T["cmp_lost"].format(k=len(lost), u=", ".join(map(str, lost[:8])) + (" ..." if len(lost) > 8 else "")))
+    if floors:
+        L += ["", T["cmp_floor_intro"], "", f"| {T['cmp_dec']} | {T['cmp_shift']} | {T['cmp_floor']} | {T['cmp_ratio']} |",
+              "|---|---|---|---|"]
+        for f, fl in floors.items():
+            q = _question(forks, f) if forks and f in forks else f
+            sh = (shifts or {}).get(f)
+            shs = "" if sh is None or _isnan(sh) else f"{sh * scale:.2f}{sfx}"
+            flr = (f"{fl['mean'] * scale:.2f}{sfx} ({fl['low'] * scale:.2f}{sfx} {T['to']} "
+                   f"{fl['high'] * scale:.2f}{sfx})")
+            if sh is None or _isnan(sh) or not fl["high"]:
+                ratio = ""
+            else:
+                ratio = f"×{sh / fl['high']:.1f} ({T['cmp_yes'] if sh > fl['high'] else T['cmp_no']})"
+            L.append(f"| {q} | {shs} | {flr} | {ratio} |")
+        L += ["", T["cmp_floor_note"]]
+    if plot_path:
+        L += ["", f"![]({plot_path})"]
+    return "\n".join(L)
+
+
+def _comparison_for_bundle(data, forks, base, purposes, cmp, out_dir, lang, scale, unit, have_plots,
+                           paths, warnings):
+    import os
+    if "per_unit" not in cmp:
+        raise ValueError('comparison needs "per_unit": f(data, cfg) -> Series')
+    per_unit = cmp["per_unit"]
+    values = cmp.get("values", per_unit)
+    purpose = cmp.get("purpose")
+    if purpose is None and purposes:
+        purpose = next(iter(purposes))
+        if len(purposes) > 1:
+            warnings.append(f"comparison: no purpose given, used the first one ({purpose!r})")
+    rec = recommended_config(forks, purpose, base) if purpose else dict(base)
+    if rec == base:
+        warnings.append("comparison: the recommended definition equals the reference, nothing to compare")
+    v0, v1 = values(data, base), values(data, rec)
+    hf = cmp.get("higher_first", True)
+    stats = rank_change(v0, v1, higher_first=hf)
+    lost = units_lost(v0, v1)
+    if lost:
+        warnings.append(f"comparison: {len(lost)} units have no value under the recommended definition")
+    floors, shifts = {}, {}
+    g0 = per_unit(data, base)
+    for f, (opt, k) in (cmp.get("floors") or {}).items():
+        if f not in forks or opt not in forks[f]["options"]:
+            raise ValueError(f"comparison floors: unknown fork or option {f}={opt!r}")
+        shifts[f] = unit_shift(g0, per_unit(data, {**base, f: opt}))
+        floors[f] = placebo_floor(data, lambda d: per_unit(d, base), k, reps=cmp.get("reps", 500),
+                                  seed=cmp.get("seed", 0), remove=cmp.get("remove"), unit_col=cmp.get("unit_col"))
+        if not floors[f]["within_units"] and cmp.get("remove") is None:
+            warnings.append(f"comparison: the chance range for {f} removes records anywhere; pass per-unit "
+                            "counts and unit_col so that it matches how the decision removes them")
+    plot = None
+    if have_plots:
+        paths["ranks"] = os.path.join(out_dir, "ranks.png")
+        ov = cmp.get("overall")
+        rank_plot(rank_table(v0, v1, top=cmp.get("top", 10), higher_first=hf), paths["ranks"], lang=lang,
+                  scale=cmp.get("value_scale", 1.0), unit=cmp.get("value_unit", ""),
+                  labels=cmp.get("labels", (_TXT[lang]["ref_lbl"], _TXT[lang]["rec_lbl"])),
+                  title=cmp.get("title"), top=cmp.get("top", 10),
+                  reference_lines=(ov(data, base), ov(data, rec)) if ov else None)
+        plot = "ranks.png"
+    label = _pick(purposes.get(purpose)) if purposes and purpose in purposes else None
+    return comparison_section(stats, floors, forks, lang=lang, scale=cmp.get("scale", scale),
+                              unit=cmp.get("unit", unit), plot_path=plot, shifts=shifts,
+                              purpose_label=label, lost=lost)
+
+
 def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_dir: str, title: str,
                   materiality: float | None = None, lang: str = "en", scale: float = 1.0, unit: str = "",
                   not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int | None = None,
                   resample: Callable | None = None, seed: int | None = None, progress: bool = False,
                   purposes: dict | None = None, references: list[str] | None = None,
-                  inventory: list | None = None, materiality_note: str | dict | None = None) -> dict:
+                  inventory: list | None = None, materiality_note: str | dict | None = None,
+                  comparison: dict | None = None) -> dict:
     """Write the full decision package to out_dir and return the file paths:
     report.md (decision-first report), forest.png, tree.png and full_table.md (appendix),
     plus "warnings": dimensions with no decision considered, forks without a dimension,
-    a missing materiality, and text fields with no translation into lang."""
+    a missing materiality, and text fields with no translation into lang.
+
+    comparison (for a comparison purpose, references/sensitivity-pattern.md §7) adds a
+    section after the bottom line and ranks.png. Keys:
+      "per_unit": f(data, cfg) -> Series of each unit's gap from the overall value (required)
+      "values":   f(data, cfg) -> Series of each unit's value, for the ranking (default per_unit)
+      "purpose":  whose recommended definition to compare with the reference (default: the first)
+      "floors":   {fork: (option, n)} for decisions that remove records, n an int or a Series of
+                  records removed per unit (with "unit_col"; preferred);
+                  each gets a placebo noise floor (placebo_floor) beside its shift
+                  (an option that removes k records compared with the reference; the shift is
+                  that option against the reference)
+      "remove":   remove(data, rng, n) for placebo_floor; "reps" (500), "seed" (0), "top" (10),
+      "higher_first" (True), "labels" (reference, recommended) and "title" for the chart,
+      "overall":  f(data, cfg) -> overall value, drawn as dashed lines,
+      "scale", "unit": display multiplier and unit of the shift (default: report_bundle's),
+      "value_scale", "value_unit": display multiplier and unit of the values in the chart."""
     import os
     import sys
     _check_lang(lang)
@@ -1996,6 +2321,8 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
                          purposes=purposes, recommended=recommended, references=references,
                          inventory=inventory, materiality_note=materiality_note, rec_info=rec_info)
     warnings = list(early)
+    cmp_sec = (_comparison_for_bundle(data, forks, base, purposes, comparison, out_dir, lang, scale, unit,
+                                      have_plots, paths, warnings) if comparison else None)
     missing = check_inventory(forks, inventory)
     if missing:
         warnings.append("no decision considered for: " + ", ".join(missing))
@@ -2018,6 +2345,10 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
         print("WARNING: " + w, file=sys.stderr)
     if have_plots:
         md = md.replace(f"## {_TXT[lang]['tree']}\n", f"## {_TXT[lang]['tree']}\n\n![](tree.png)\n", 1)
+    if cmp_sec:
+        sec = cmp_sec
+        cut = md.find("\n## ", md.find("\n## ") + 1)      # after the bottom line
+        md = md + "\n\n" + sec if cut < 0 else md[:cut] + "\n\n" + sec + "\n" + md[cut:]
     with open(paths["report"], "w", encoding="utf-8") as fh:
         fh.write(md + "\n")
     with open(paths["table"], "w", encoding="utf-8") as fh:

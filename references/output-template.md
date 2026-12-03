@@ -1,7 +1,7 @@
 # Output template (full analysis)
 
 The reader is deciding how to define a metric. Lead with the decision, not the method.
-Every section answers one question the reader has, in this order:
+The table below is the structure of the **technical package** (`report_bundle` plus your additions). The reader's report drawn from it is described in "Two deliverables". Every section answers one question the reader has, in this order:
 
 | # | Section | The reader's question | Written by |
 |---|---|---|---|
@@ -20,9 +20,25 @@ Language: write in the user's language. Every decision is shown as a **plain-lan
 
 **Sorting rule** (everywhere decisions are listed, and in the forest plot): first by group, in this order: changes the result; unresolved; possibly important (point change at least m, no CI); compared without a materiality; does not change the result; point change below m (no CI); different quantity; could not be computed. Within a group, by the **size** of the change regardless of its sign. A clear −2.4 comes before an uncertain +0.1.
 
+## Two deliverables: the reader's report and the technical package
+
+`report_bundle` writes the **technical package**: complete and traceable, but dense (long tables, every alternative, engine wording). Do not hand it over as the report. Write a **reader's report** from it, in the user's language, and attach the package as the appendix.
+
+The reader's report (an editable doc when the session offers one, otherwise a document file):
+1. **Title phrased as the question or finding**, then one lead paragraph that answers it: how many decisions change the result, the largest with its size against the materiality, and what it does to the number or the ranking. Two or three bullets at most. If no decision changes the result, say so here. For decisions with a chance range, count them by the rule in sensitivity-pattern §7 (within chance = does not change the comparison); where this disagrees with the package's bottom line, follow the chance check and say so in one line.
+2. **What we checked and why**: the data in one sentence (records, units, period), then a short table: purpose, materiality and why, units compared, the quantity each decision is judged on (e.g. the overall rate, or how far the units move relative to each other). One sentence on why that quantity fits the purpose.
+3. **The decisions that change the result**, one subsection each, largest first: why it moves the number in plain words (the mechanism, with the one or two figures that show it), the chart that shows the consequence (for a comparison, the before/after ranking; otherwise the numerator and denominator under each option, or the paths of the tree), and, when there is one, the shift against the top of the chance range (ratio), in plain words. Then the **unresolved decisions**, one line each with what would resolve them.
+4. **The other decisions**: one chart of every decision's change with its CI against the materiality line, then a table: decision · what we chose · why · certainty (one line each, plain words).
+5. **What the data cannot answer**: three to five bullets from the inventory, each with what it could hide, plus any warning from `report_bundle` that could not be resolved.
+6. **The recommended definition**: one plain sentence per purpose (a block quote each); each with its number and CI; if the recommendations differ, one line on which decision separates them. Then how it was checked (four numbered steps at most), and full APA references.
+
+Rows for the charts: for the change chart, the compared rows of `res` (fork, option, delta_abs, delta_ci_low, delta_ci_high), ordered by the sorting rule (`ranked_decisions(res, forks, materiality)` gives them); for the ranking, `rank_table(values(data, base), values(data, recommended_config(forks, purpose, base)))`, where `base = res.attrs["baseline"]` and `purpose` is the comparison purpose (`comparison["purpose"]`).
+
+Rules: no code identifiers, option codes or engine class names ("negligible", "point outside bootstrap CI") in the reader's report; do not repeat figures across sections, except the headline result, which appears in the lead and in the recommended definition, with the same rounding; in a document that renders live charts, hand it the rows, not the PNG; every chart has a title that states the finding with its number; sentences under 25 words; the method lives in the appendix. Check every number in the reader's report against the technical package before handing over.
+
 ## Data mode: let the engine write it
 
-`report_bundle()` (in `scripts/fork_engine.py`) writes `report.md` with sections 1, 2, 3, 4, 4b, 5, 5b and the references, in that order: the bottom line (each recommended definition with its number, CI and every departure from the reference, any fork that has no recommendation, the reference, the range across the recommended definitions, the counts, the materiality and its basis), a rationale card per decision that matters (options, what each measures, when it is right, what it costs, result, change with CI, recommendation per purpose, convention, approximation note), the tree with each purpose's recommended path, the decisions that do not change the result with the reason for the recommended option, and the inventory. It also writes `forest.png`, `tree.png` and `full_table.md`. Do not rewrite these sections: add 1b, what would resolve each unresolved decision in 2, a sentence on interactions in 3, section 6 and the rest of 7, and resolve or state every warning `report_bundle` returns. Show the images inline or attach them.
+`report_bundle()` (in `scripts/fork_engine.py`) writes `report.md` with sections 1, 2, 3, 4, 4b, 5, 5b and the references, in that order: the bottom line (each recommended definition with its number, CI and every departure from the reference, any fork that has no recommendation, the reference, the range across the recommended definitions, the counts, the materiality and its basis), a rationale card per decision that matters (options, what each measures, when it is right, what it costs, result, change with CI, recommendation per purpose, convention, approximation note), the tree with each purpose's recommended path, the decisions that do not change the result with the reason for the recommended option, and the inventory. It also writes `forest.png`, `tree.png` and `full_table.md`. These rules apply to the technical package. Do not rewrite these sections: add 1b, what would resolve each unresolved decision in 2, a sentence on interactions in 3, section 6 and the rest of 7, and resolve or state every warning `report_bundle` returns. Show the images inline or attach them.
 
 ## Section contents
 

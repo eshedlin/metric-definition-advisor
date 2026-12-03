@@ -324,6 +324,11 @@ def test_ranking_pattern_with_patient_resampling_keeps_unit_labels():
     (0.1, -0.5, 0.7, "negligible"),
     (0.0, -1.0, 0.5, "indeterminate"),        # touching -m is not inside
     (-1.0, 0.0, 0.0, "indeterminate (point outside bootstrap CI)"),   # degenerate CI of a median
+    (0.54, 0.56, 0.75, "negligible (point outside bootstrap CI)"),     # inflated |shift|, all below m
+    (1.6, 1.7, 2.1, "material (point outside bootstrap CI)"),         # percentile and basic CI beyond m
+    (1.05, 1.4, 1.8, "indeterminate (point outside bootstrap CI)"),   # basic CI 0.3-0.7: classes disagree
+    (0.9, 0.2, 0.4, "indeterminate (point outside bootstrap CI)"),    # basic CI 1.4-1.6: classes disagree
+    (0.8, 0.9, 1.3, "indeterminate (point outside bootstrap CI)"),    # span crosses m
 ])
 def test_classify_by_ci_relative_to_materiality(d, lo, hi, cls):
     assert classify(d, lo, hi, 1.0) == cls
