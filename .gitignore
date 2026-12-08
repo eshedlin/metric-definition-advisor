@@ -4,3 +4,6 @@ __pycache__/
 *_report.md
 *_report.csv
 /adm.csv
+
+# reader reports are deliverables, keep them
+!reader_report.md
