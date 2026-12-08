@@ -1,5 +1,7 @@
 # Worked example on real data: no-show rate for comparing neighbourhoods
 
+The full analysis, as a standalone project with its own reports, is at [noshow-vitoria](https://github.com/eshedlin/noshow-vitoria).
+
 ```bash
 # 1. Download KaggleV2-May-2016.csv from https://www.kaggle.com/datasets/joniarroba/noshowappointments
 #    (Hoppen, n.d.; CC BY-NC-SA 4.0, not redistributed here)
