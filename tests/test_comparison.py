@@ -173,3 +173,10 @@ def test_warns_on_recommendation_without_basis_or_certainty(tmp_path):
     out = report_bundle(None, lambda d, cfg: {"value": 0.5 * cfg["f"]}, forks, res, str(tmp_path), "T",
                         materiality=1.0, purposes={"p": "P"}, materiality_note="n")
     assert any("without basis or certainty: f" in w for w in out["warnings"])
+
+
+def test_rtl_markdown_wraps_once():
+    from fork_engine import rtl_markdown
+    out = rtl_markdown("# כותרת\n\n| א | ב |\n|---|---|\n| 1 | 2 |\n")
+    assert out.startswith('<div dir="rtl">\n\n# כותרת') and out.endswith("\n\n</div>")
+    assert rtl_markdown(out) == out

@@ -2259,6 +2259,15 @@ def _comparison_for_bundle(data, forks, base, purposes, cmp, out_dir, lang, scal
                               purpose_label=label, lost=lost)
 
 
+def rtl_markdown(md: str) -> str:
+    """Wrap markdown in a right-to-left block, so that GitHub and most markdown viewers lay out
+    paragraphs, lists and tables from the right (first column on the right). The blank lines
+    keep the markdown inside the HTML block rendered as markdown. Idempotent."""
+    if md.lstrip().startswith('<div dir="rtl">'):
+        return md
+    return '<div dir="rtl">\n\n' + md.strip("\n") + '\n\n</div>'
+
+
 def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_dir: str, title: str,
                   materiality: float | None = None, lang: str = "en", scale: float = 1.0, unit: str = "",
                   not_checkable: list[str] | None = None, tree_forks: int = 3, bootstrap: int | None = None,
@@ -2359,9 +2368,12 @@ def report_bundle(data, compute: Callable, forks: dict, res: pd.DataFrame, out_d
         sec = cmp_sec
         cut = md.find("\n## ", md.find("\n## ") + 1)      # after the bottom line
         md = md + "\n\n" + sec if cut < 0 else md[:cut] + "\n\n" + sec + "\n" + md[cut:]
+    table = to_markdown(res, forks, title, scale=scale, unit=unit or None, materiality=materiality)
+    if lang == "he":
+        md, table = rtl_markdown(md), rtl_markdown(table)
     with open(paths["report"], "w", encoding="utf-8") as fh:
         fh.write(md + "\n")
     with open(paths["table"], "w", encoding="utf-8") as fh:
-        fh.write(to_markdown(res, forks, title, scale=scale, unit=unit or None, materiality=materiality) + "\n")
+        fh.write(table + "\n")
     paths["warnings"] = warnings
     return paths

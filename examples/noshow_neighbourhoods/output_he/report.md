@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # כמה זז מיקום השכונות לעומת העיר: אי-הגעה לתורים, ויטוריה 2016
 
 ## שורה תחתונה
@@ -145,3 +147,5 @@
 
 - Hoppen, J. (n.d.). *Medical appointment no shows* [Data set]. Kaggle. https://www.kaggle.com/datasets/joniarroba/noshowappointments
 - Salazar, L. H. A., Leithardt, V. R. Q., Parreira, W. D., da Rocha Fernandes, A. M., Barbosa, J. L. V., & Correia, S. D. (2022). Application of machine learning techniques to predict a patient's no-show in the healthcare sector. *Future Internet, 14*(1), Article 3. https://doi.org/10.3390/fi14010003
+
+</div>

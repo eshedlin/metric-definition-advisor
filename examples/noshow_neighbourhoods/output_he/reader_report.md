@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # אי־הגעה לתורים בוויטוריה: איזו הגדרה מתאימה להשוואה בין שכונות
 
 כדי להשוות שכונות, צריך להוציא תורים שנקבעו לאותו יום. זו ההחלטה היחידה מתוך שש שמשנה את ההשוואה: היא מזיזה את מיקומה של שכונה ביחס לעיר בממוצע ב־**2.1 נקודות אחוז** (רווח סמך 95%: 2.0 עד 2.5), פי שניים מהסף.
@@ -76,3 +78,5 @@
 
 - מקור הנתונים: Hoppen, J. (n.d.). *Medical appointment no shows* [Data set]. Kaggle. https://www.kaggle.com/datasets/joniarroba/noshowappointments
 - מחקר קודם על המאגר: Salazar, L. H. A., Leithardt, V. R. Q., Parreira, W. D., da Rocha Fernandes, A. M., Barbosa, J. L. V., & Correia, S. D. (2022). Application of machine learning techniques to predict a patient's no-show in the healthcare sector. *Future Internet, 14*(1), Article 3. https://doi.org/10.3390/fi14010003
+
+</div>

@@ -1,3 +1,5 @@
+<div dir="rtl">
+
 # כמה זז מיקום השכונות לעומת העיר: אי-הגעה לתורים, ויטוריה 2016
 
 ## Baseline definition
@@ -25,3 +27,5 @@ CI method: percentile bootstrap, 1000 resamples (paired across scenarios); 62299
 | frequent = drop [negligible] | 0.466 | 0.399 to 0.646 | +0.47 | +0.40 to +0.65 |  |  |
 
 Materiality m = 1 נק' אחוז. Classes use the paired CI of the change: [material] CI entirely beyond ±m; [negligible] CI entirely within ±m; [indeterminate] CI overlaps ±m. When the point lies outside its own CI, the class needs the percentile CI and the basic (bias-reflected) CI both on the same side of ±m. Without bootstrap only point changes ≥ m are marked. Classifications near a boundary can flip with bootstrap noise: use ≥ 1000 resamples for reported classes.
+
+</div>
