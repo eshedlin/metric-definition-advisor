@@ -69,15 +69,15 @@ With the definition fixed, the next question is whether the neighbourhoods reall
 
 ![Share of the differences between neighbourhoods explained by each factor](subanalysis/fig_explained.png)
 
-| Adjusted for | Mean shift of neighbourhoods (pp) | Share of the differences explained |
+| Adjusted for | Mean shift of neighbourhoods (pp) | Share of all observed differences explained (chance included) |
 |---|---|---|
 | Age | 0.73 (0.59 to 0.76) | 14% (11% to 24%) |
 | Age and programme | 0.91 (0.77 to 0.99) | 17% (12% to 27%) |
 | Waiting time (a service factor) | 0.74 (0.63 to 0.81) | −1% (−6% to 4%) |
 | Age, programme and waiting time | 0.93 (0.76 to 0.98) | 19% (15% to 31%) |
 
-- **The comparison holds on average.** Adjusting for age and the programme moves neighbourhoods by less than one point on average. Even so, 21 of 69 neighbourhoods move by more than a point, so a conclusion about one neighbourhood should check its adjusted rate too.
-- **Part of the differences is chance.** About 30% of the variance between neighbourhoods is what sampling alone would produce. Of the rest, age and the programme explain about 23%. About half of all the observed differences remain unexplained by anything in the file. They may lie in how each health unit books appointments and records a no-show.
+- **The comparison probably holds on average.** Adjusting for age and the programme moves neighbourhoods by 0.91 points on average. The bias-corrected CI (0.77 to 0.99) is below one point, but the uncorrected one reaches 1.06, so this is likely rather than settled. Even so, 21 of 69 neighbourhoods move by more than a point, so a conclusion about one neighbourhood should check its adjusted rate too.
+- **Part of the differences is chance.** The shares in the table include it. About 30% of the variance between neighbourhoods is what sampling alone would produce. Of the rest, age and the programme explain about 23%. About half of all the observed differences remain unexplained by anything in the file. They may lie in how each health unit books appointments and records a no-show.
 - **Waiting time** differs widely between neighbourhoods (median 6 to 26 days). Adjusting for it moves many of them, a third change quartile, but does not narrow the gaps overall. It is reported separately because it describes the service, not the patients, like the SMS reminder.
 
 All of this is descriptive, not causal. Age, for instance, may stand for work, school or who books the appointment. Indirectly standardised rates are each weighted by the neighbourhood's own population, so a ranking of them is a guide, not an exact comparison.

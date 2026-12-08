@@ -230,7 +230,7 @@ T = {
         "sch": "Enrolled in Bolsa Família", "fem": "Woman (vs man)", "sms": "Received an SMS reminder*",
         "fac_n": "*Appointments booked 3+ days ahead only, within bands of waiting time",
         "ve_t": "Age and programme enrolment explain about a sixth of the differences between neighbourhoods",
-        "ve_s": "Share of the between-neighbourhood variance explained, with bias-corrected 95% CI",
+        "ve_s": "Share of all observed differences explained (chance included), with bias-corrected 95% CI",
         "age": "Age", "age_programme": "Age + programme", "wait": "Waiting time (service)", "all": "Age + programme + waiting time",
         "age_programme_sex": "Age + programme + sex"},
  "he": {"age_t": "בני 12 עד 29 מחמיצים בערך פי 1.7 מבני 65 ומעלה",
@@ -242,7 +242,7 @@ T = {
         "sch": "רשום ל-Bolsa Família", "fem": "אישה (לעומת גבר)", "sms": "קיבל תזכורת SMS*",
         "fac_n": "*רק תורים שנקבעו 3 ימים או יותר מראש, בתוך טווחי זמן המתנה",
         "ve_t": "גיל ורישום לתוכנית מסבירים כשישית מההבדלים בין השכונות",
-        "ve_s": "חלק השונות בין השכונות שמוסבר, עם רווח סמך 95% מתוקן הטיה",
+        "ve_s": "חלק מכל ההבדלים הנצפים שמוסבר (כולל מקרה), עם רווח סמך 95% מתוקן הטיה",
         "age": "גיל", "age_programme": "גיל ותוכנית", "wait": "זמן המתנה (שירות)", "all": "גיל, תוכנית וזמן המתנה",
         "age_programme_sex": "גיל, תוכנית ומין"},
 }
@@ -309,7 +309,7 @@ def charts(age, factors, hood, summary, out, lang="en"):
     ax.set_yticks([p for p, _ in yl], [t for _, t in yl], color=TEXT, fontsize=9.5)
     if rtl:
         ax.yaxis.tick_right()
-    ax.legend(frameon=False, fontsize=8.5, loc="lower right" if not rtl else "lower left", ncol=3,
+    ax.legend(frameon=False, fontsize=8.5, markerfirst=not rtl, loc="lower right" if not rtl else "lower left", ncol=3,
               bbox_to_anchor=(1, 1.0) if not rtl else (0, 1.0))
     fig.text(0.98 if rtl else 0.02, 0.02, L["fac_n"], ha="right" if rtl else "left", fontsize=8, color=TEXT2)
     _title(fig, L["fac_t"], L["fac_s"], rtl)
