@@ -1,0 +1,43 @@
+{
+ "appointments": 71954,
+ "patients": 45837,
+ "neighbourhoods": 69,
+ "bootstrap": 1000,
+ "seed": 1,
+ "city_rate_pct": 28.52,
+ "programme_share_pct": 9.3,
+ "programme_share_by_hood_pct": [
+  0.0,
+  29.7
+ ],
+ "under30_share_by_hood_pct": [
+  15.0,
+  57.0
+ ],
+ "wait_median_by_hood_days": [
+  6.0,
+  26.0
+ ],
+ "wait_over14_share_by_hood_pct": [
+  10.0,
+  71.0
+ ],
+ "no_show_by_wait_pct": {
+  "1-2": 22.7,
+  "3": 23.5,
+  "4-7": 25.2,
+  "8-14": 30.5,
+  "15-30": 32.6,
+  "31+": 33.0
+ },
+ "sms_share_by_wait_pct": {
+  "1-2": 0.0,
+  "3": 33.1,
+  "4-7": 60.8,
+  "8-14": 58.2,
+  "15-30": 60.6,
+  "31+": 61.8
+ },
+ "materiality_pp": 1.0,
+ "chance_share_of_between_hood_variance_pct": 29.6
+}

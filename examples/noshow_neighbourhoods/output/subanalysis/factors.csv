@@ -1,0 +1,10 @@
+variable,estimate,diff_pp,low,high
+sch,crude,7.1151,5.753,8.5175
+sch,adjusted,4.2415,2.6599,5.9301
+fem,crude,-0.2232,-1.0555,0.5583
+fem,adjusted,-0.2871,-1.128,0.4974
+sms,crude,-5.1113,-5.8458,-4.3417
+sms,adjusted,-5.6644,-6.4105,-4.89
+sch,joint_model,5.0522,3.6647,6.4446
+fem,joint_model,-0.4747,-1.28,0.2848
+sms,joint_model,-5.6606,-6.4083,-4.8802
